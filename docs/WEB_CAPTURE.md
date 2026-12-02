@@ -18,22 +18,23 @@ requirements wholesale on Python 3.8. The new Python source uses Python 3.8 synt
 ## Continuous IMU-triggered capture (default)
 
 1. Open `http://localhost:8000`. Select 960×600/120 FPS or 1920×1080/60 FPS, and leave
-   capture set to **Continuous: IMU trigger, 3 s before + 3 s after**.
+   capture set to **Continuous: IMU trigger, 1.5 s before + 1.5 s after**.
 2. Click **Start continuous capture**. The camera records SVO parts and the receiver logs
    actual IMU samples. Wait for **ARMED**, after the camera is open and three seconds of
-   elapsed IMU pre-roll are available. A connected receiver alone does not prove data is arriving.
+   elapsed IMU pre-roll (1.5 s) are available. The Sensors panel shows whether the IMU is
+   actually sending (rate, last-sample age, gaps over 10 ms, clock restarts, parser stats). A connected receiver alone does not prove data is arriving.
 3. Swing once and hold the finish. A rising edge above the configured IMU threshold
-   (default gyro magnitude > 10 rad/s) defines time zero for the six-second saved window.
-4. After three seconds, the window is queued for processing. The live camera and receiver
+   (default gyro magnitude > 10 rad/s) defines time zero for the three-second saved window.
+4. After 1.5 seconds, the window is queued for processing. The live camera and receiver
    keep running. The signal must return below threshold before a subsequent rising edge.
    Swing again after the post-roll completes and the status returns to **armed**.
 5. Each completed window appears in the swing list after offline detection and fusion.
    A failed window is preserved and does not stop processing later triggers.
 6. **Stop** ends continuous capture and drains the analysis queue. Stopping during a
-   post-roll preserves a partial window labelled `interrupted_post_roll`; it is not a full six seconds.
+   post-roll preserves a partial window labelled `interrupted_post_roll`; it is not a full three seconds.
 
-The web ring uses `swing.capture_pre_s` / `capture_post_s` (both default 3), not an assumed
-1200 samples at 400 Hz. Ordinary positive timestamp gaps are counted without resetting;
+The web ring uses `swing.capture_pre_s` / `capture_post_s` (both default 1.5), not an assumed
+600 samples at 400 Hz. Ordinary positive timestamp gaps are counted without resetting;
 missing IMU samples remain missing. Device-clock restarts clear the history and require
 new pre-roll. A silent radio cannot trigger; if it stops after a trigger, a wall-clock
 watchdog closes the requested interval with only the actual received samples.
@@ -49,11 +50,24 @@ The strict sample-count advisor ring remains unchanged for the separate streamin
 and synthetic demo. **Manual test clip** retains the previous 5/10-second record-first
 workflow. Saved SVO timestamps, not an encoder warning or requested FPS, determine actual FPS.
 
+## Recording quality (why the live preview tracked better)
+
+The live preview runs detection on raw frames. Web capture records first and detects later, and it
+used to record lossy H.265, which smears the neon pink at swing speed. Recording now defaults to
+`camera.record_codec = "auto"`: H.265 lossless (hardware encoder) if available, then
+`lossless-cpu` (Orin Nano has no hardware encoder), then lossy H.265 as a last resort. The codec
+used is written into each part's `.meta.json`. Lossless files are larger and `lossless-cpu` costs CPU,
+so watch the dropped-frame count in `recorder_status.json`. To force one, set
+`"record_codec": "lossless-cpu"` (or `"h265"`) in the camera config.
+
 ## What the replay means
 
 - Pink sections are fitted from camera observations and short interpolation between
   camera poses. Individual detector candidates are not automatically valid 3D poses.
-- Orange dashed sections are camera-anchored IMU/model predictions across optical gaps.
+- Dashed (fading) sections are camera-anchored IMU/model predictions across optical gaps. The replay
+  runs on an even 240 Hz timeline built from camera AND IMU times, so an IMU radio dropout no longer
+  removes camera-observed motion. Poses more than `swing.max_display_fill_s` (0.25 s) from any
+  camera pose are hidden, not invented; each frame carries a `confidence` (1 = camera).
   Wrist rotation is not identical to bat rotation; flex and integration drift limit
   these estimates. Endpoint constraints smooth reacquisition but do not recover truth.
 - Speed is computed on the conservative metric trajectory, not the display replay.
@@ -61,6 +75,14 @@ workflow. Saved SVO timestamps, not an encoder warning or requested FPS, determi
   Speed may be unavailable while the bat remains visible in the replay.
 - With no usable IMU data or calibration, fusion fails explicitly and preserves the raw
   video/CSV. It does not substitute a synthetic swing or pretend to fill with an absent IMU.
+- Speed is also withheld (with the reason) when the camera/IMU timing match is below
+  `swing.min_sync_corr`, the IMU vs camera bat axis RMS exceeds `swing.max_calib_rms_deg`, or the
+  median band residual exceeds `swing.max_marker_residual_mm`.
+- Band identities: if the bat is lost and comes back mid-swing showing only two bands, the
+  labeler no longer guesses which end is the knob from gravity; the frame is rejected until three
+  bands (unequal spacing) or continuity settle it. Marker coverage counts frames missing from the
+  JSONL, so a gap between published frames is no longer reported as 100% seen.
+- IMU clock restarts (reboot, brown-out) split the clock fit into segments instead of folding time.
 - A unique consistent marker pair can survive a third bad band. Ambiguous geometry is
   still rejected. Raw camera JSONL is retained for comparison with cleaned observations.
 - The browser and static render label X (camera-right, levelled), Y (horizontal forward),
@@ -79,7 +101,7 @@ Each `swing_001/`, `swing_002/`, etc. contains:
 - `camera_manifest.json` and immutable SVO parts: offline decoding filters to the requested
   bounds, sorts across file boundaries and does not synthesize missing images. The raw
   SVO parts may contain extra context outside the window; the manifest defines the saved
-  six-second selection. Hard links avoid duplicating shared video on the Jetson filesystem.
+  three-second selection. Hard links avoid duplicating shared video on the Jetson filesystem.
 - `camera_session.jsonl`, `camera_frames.csv` and `detection.log` after processing.
 
 Manual test clips retain `camera.svo2` directly in their session folder.
@@ -89,7 +111,7 @@ Manual test clips retain `camera.svo2` directly in their session folder.
 marker exports and `swing.png`. `replay.json`, `replay.csv`, browser playback and the
 PNG use the same camera-led poses. Triggered swings also keep `window.json`,
 `camera_manifest.json` and their SVO parts in the swing folder. The replay ends at detected
-swing end, even though the raw saved interval includes three seconds of post-trigger data.
+swing end, even though the raw saved interval includes 1.5 s of post-trigger data.
 
 The page separates whole-clip detection counts from active-swing coverage and the
 fraction of active replay samples estimated. These are availability measures, not

@@ -28,8 +28,8 @@ bat geometry written by `run_schema.py`, when that file exists.
 
 ### Web trigger: three seconds before and after the threshold
 
-The web app uses `dckft/time_ring.py`: `swing.capture_pre_s = 3` and
-`swing.capture_post_s = 3`, with the existing `swing.trigger_source` and threshold.
+The web app uses `dckft/time_ring.py`: `swing.capture_pre_s = 1.5` and
+`swing.capture_post_s = 1.5`, with the existing `swing.trigger_source` and threshold.
 Time is measured from sample timestamps, so 250/380/400 Hz do not change the saved duration.
 Ordinary packet gaps are counted without clearing the pre-roll or inventing samples.
 A device clock restart clears the history; a new quiet sample and pre-roll are required.
@@ -39,8 +39,8 @@ See [WEB_CAPTURE.md](WEB_CAPTURE.md) for raw-file layouts and timestamp audits.
 
 ### Strict sample-count ring (separate streaming CLI and synthetic demo)
 
-`dckft/ring.py` keeps the last 1200 IMU frames (3 s at 400 Hz). When |ω| rises above 10 rad/s, it saves those 1200
-frames plus the next 1200, so each swing is a 6 s window. These rules match the example:
+`dckft/ring.py` keeps the last 600 IMU frames (1.5 s at 400 Hz). When |ω| rises above 10 rad/s, it saves those 600
+frames plus the next 600, so each swing is a 3 s window. These rules match the example:
 
 - the pre-roll must be full before a trigger
 - the gyro must drop below the threshold once before the next trigger (no re-trigger while held high)
