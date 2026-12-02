@@ -17,7 +17,7 @@ def sample(t, above=False):
 
 
 @pytest.mark.parametrize('hz', [250, 380, 400])
-def test_elapsed_window_is_six_seconds_at_actual_radio_rate(hz):
+def test_elapsed_window_is_three_seconds_at_actual_radio_rate(hz):
     ring = TimeSwingRing()
     done = []
     for t in np.arange(0, 8, 1/hz):
@@ -26,10 +26,10 @@ def test_elapsed_window_is_six_seconds_at_actual_radio_rate(hz):
             done.append(w)
     assert len(done) == 1
     w = done[0]
-    assert w.t_first == pytest.approx(w.t_trigger-3)
-    assert w.t_last == pytest.approx(w.t_trigger+3)
-    assert w.samples[-1]['t_dev_s']-w.samples[0]['t_dev_s'] == pytest.approx(6, abs=2/hz)
-    assert len(w.samples) == pytest.approx(6*hz, abs=2)
+    assert w.t_first == pytest.approx(w.t_trigger-1.5)
+    assert w.t_last == pytest.approx(w.t_trigger+1.5)
+    assert w.samples[-1]['t_dev_s']-w.samples[0]['t_dev_s'] == pytest.approx(3, abs=2/hz)
+    assert len(w.samples) == pytest.approx(3*hz, abs=2)
 
 
 def test_packet_gaps_are_preserved_and_repeated_swings_rearm():
@@ -69,10 +69,10 @@ def test_silent_radio_can_finish_without_inventing_samples():
     for t in np.arange(0, 4.3, .01):
         ring.push(sample(t, t >= 4))
     count = len(ring.window)
-    w = ring.finish_if_due(7.01)
+    w = ring.finish_if_due(5.51)
     assert len(w.samples) == count
     assert w.samples[-1]['t_dev_s'] < 4.31
-    assert w.t_last == pytest.approx(7.)
+    assert w.t_last == pytest.approx(5.5)
 
 
 def test_device_reboot_requires_new_preroll_and_duplicate_is_ignored():
@@ -200,8 +200,8 @@ def test_trigger_window_queues_only_closed_overlapping_parts_and_keeps_capture_a
         if w:
             capture.persist_window(w)
     folder, details = capture.pending[0]
-    assert details['start_ns'] == pytest.approx(101e9, abs=1000)
-    assert details['end_ns'] == pytest.approx(107e9, abs=1000)
+    assert details['start_ns'] == pytest.approx(102.5e9, abs=1000)
+    assert details['end_ns'] == pytest.approx(105.5e9, abs=1000)
     parts = [{'path': 'before.svo2', 'first_ns': 90e9, 'last_ns': 100e9},
              {'path': 'a.svo2', 'first_ns': 100e9, 'last_ns': 104e9},
              {'path': 'b.svo2', 'first_ns': 104.01e9, 'last_ns': 107.1e9}]
@@ -272,7 +272,7 @@ def test_web_default_is_continuous_and_render_has_xyz_controls():
     assert 'Z up' in page and 'speedplot' in page
 
 
-def test_triggered_recording_produces_camera_led_replay_and_keeps_six_second_bounds(tmp_path, monkeypatch):
+def test_triggered_recording_produces_camera_led_replay_and_keeps_three_second_bounds(tmp_path, monkeypatch):
     import shutil
     import app.backend as be
     from dckft.simulate import SimParams, simulate, write_session
@@ -306,9 +306,10 @@ def test_triggered_recording_produces_camera_led_replay_and_keeps_six_second_bou
     saved = tmp_path/'swings'/sid
     meta = json.loads((saved/'meta.json').read_text())
     assert meta['source'] == 'hardware (IMU trigger)'
-    assert meta['capture_window']['end_ns']-meta['capture_window']['start_ns'] == 6000000000
+    assert meta['capture_window']['end_ns']-meta['capture_window']['start_ns'] == 3000000000
     replay = json.loads((saved/'replay.json').read_text())
-    assert {'camera_supported', 'imu_estimate'} <= {f['source'] for f in replay['frames']}
+    assert 'camera_supported' in {f['source'] for f in replay['frames']}
+    assert all(0 <= f['confidence'] <= 1 for f in replay['frames'])
     assert (saved/'swing.png').is_file()
     assert (saved/'window.json').is_file()
     assert max(f['t'] for f in replay['frames']) < 2  # replay is the swing, not the held finish

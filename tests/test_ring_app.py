@@ -147,7 +147,7 @@ def test_app_demo_swing_saved_and_viewable(app):
     code, png = _get(base + f"/files/{sid}/swing.png")
     assert code == 200 and png[:4] == b"\x89PNG"
     meta = json.loads(_get(base + f"/files/{sid}/meta.json")[1])
-    assert meta["imu_frames"] == 2400                         # 1200 before + 1200 after trigger
+    assert meta["imu_frames"] == 1200                         # 600 before + 600 after trigger
     st = json.loads(_get(base + "/api/status")[1])
     assert st["mode"] == "idle" and "10 rad/s" in st["trigger"]
     req = urllib.request.Request(base + "/api/delete/" + sid, method="POST")

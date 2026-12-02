@@ -1,0 +1,134 @@
+"""Dec 2 fixes: band identity after occlusion, IMU clock restarts, honest coverage, speed gate,
+IMU health, 1.5 s window, lossless recording, web assets."""
+import os
+import sys
+import types
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "Cameras"))
+
+from band_labeler import BandLabeler                                # noqa: E402
+from dckft.config import FusionConfig                               # noqa: E402
+from dckft.data import clock_segments, map_device_clock             # noqa: E402
+from dckft.markers import MarkerTrack                               # noqa: E402
+from dckft.pipeline import _quality_gate                            # noqa: E402
+
+S = [.2, .4, .7]
+LABELS = ["pink_1", "pink_2", "pink_3"]
+
+
+def _upright_then_lost(labeler):
+    knob, up = np.array([0, 1.0, 3.0]), np.array([0, -1.0, 0])
+    for i in range(10):
+        labeler.label(i / 120, [knob + up * s for s in S])
+    return knob, 10 / 120
+
+
+def test_two_band_reacquisition_mid_swing_is_rejected_not_flipped():
+    lab = BandLabeler(LABELS, S, [0, 1, 0])
+    knob, t = _upright_then_lost(lab)
+    down = np.array([.3, .95, 0]) / np.linalg.norm([.3, .95, 0])
+    assert lab.label(t + .2, [knob + down * s for s in S[:2]]) == {}
+    assert lab.rejected == 1
+    named = lab.label(t + .21, [knob + down * s for s in S])        # 3 unequal gaps: direction known
+    assert np.linalg.norm(named["pink_1"] - (knob + down * .2)) < 1e-9
+
+
+def test_new_stance_after_long_absence_may_use_gravity():
+    lab = BandLabeler(LABELS, S, [0, 1, 0])
+    knob, t = _upright_then_lost(lab)
+    up = np.array([0, -1.0, 0])
+    named = lab.label(t + 2.0, [knob + up * s for s in S[:2]])
+    assert set(named) == {"pink_1", "pink_2"}
+
+
+def test_imu_restart_is_mapped_per_clock_segment():
+    t = np.arange(0, 2, .0025)
+    host = (1000 + t + .004 + np.random.default_rng(1).random(len(t)) * .003) * 1e9
+    tx = np.where(t < 1, 5_000_000 + t * 1e6, (t - 1) * 1e6).astype(np.int64)
+    assert len(clock_segments(tx, host)) == 2
+    m = map_device_clock(tx, host)
+    assert np.all(np.diff(m) > 0)
+    assert np.max(np.abs(m - (1000 + t + .004))) < .002
+
+
+def test_genuine_32bit_wrap_is_not_a_restart():
+    t = np.arange(0, 1, .0025)
+    tx = ((2 ** 32 - 300_000 + t * 1e6) % 2 ** 32).astype(np.int64)
+    host = (50 + t) * 1e9
+    assert len(clock_segments(tx, host)) == 1
+    assert np.allclose(map_device_clock(tx, host), 50 + t, atol=1e-6)
+
+
+def test_marker_coverage_counts_frames_missing_from_jsonl():
+    t_cam = np.array([0.0, 1.0])                         # JSONL rows 1 s apart: frames between are missing
+    tr = MarkerTrack("pink_1", .2, np.zeros((2, 3)), np.zeros((2, 3)), np.array([True, True]),
+                     np.zeros((2, 3)), np.zeros(2))
+    s = tr.summary(t_cam, (0.0, 1.0), fps=120)
+    assert s["seen_pct"] < 2 and s["longest_gap_ms"] > 950
+
+
+def test_speed_withheld_with_reason_when_fusion_checks_fail():
+    cfg = FusionConfig()
+    m = types.SimpleNamespace(speed_reliable=True, speed_note="", bat_speed_mph=70.0,
+                              peak_bat_speed_mph=72.0, peak_hand_speed_mph=20.0)
+    _quality_gate(m, cfg, 0.2, 9.0, {"pink_1": {"residual_rms_mm": 80.0}})
+    assert not m.speed_reliable and np.isnan(m.bat_speed_mph)
+    assert "timing match" in m.speed_note and "bat axis" in m.speed_note and "residual" in m.speed_note
+    ok = types.SimpleNamespace(speed_reliable=True, speed_note="", bat_speed_mph=70.0,
+                               peak_bat_speed_mph=72.0, peak_hand_speed_mph=20.0)
+    _quality_gate(ok, cfg, 0.9, 2.0, {"pink_1": {"residual_rms_mm": 10.0}})
+    assert ok.speed_reliable and ok.bat_speed_mph == 70.0
+
+
+def test_capture_window_is_one_and_a_half_seconds_each_side():
+    sw = FusionConfig().swing
+    assert (sw.capture_pre_s, sw.capture_post_s) == (1.5, 1.5)
+    assert (sw.ring_pre_frames, sw.ring_post_frames) == (600, 600)
+
+
+def test_imu_health_reports_missing_slow_and_ok(tmp_path):
+    from app.imu_health import ImuHealth
+    h = ImuHealth(400, str(tmp_path / "imu.log"))
+    assert h.snapshot()["state"] == "none"
+    (tmp_path / "imu.log").write_text("1200 samples  398.2 Hz  resyncs=0 skipped=0B\n")
+    for i in range(1000):
+        h.update(i * .0025 + (.05 if i > 500 else 0), [0, 0, 0], [0, 0, 9.8])
+    snap = h.snapshot()
+    assert snap["state"] == "ok" and snap["gaps_over_10ms"] == 1 and "resyncs=0" in snap["parser"]
+    h.update(0.0)
+    assert h.snapshot()["clock_restarts"] == 1
+
+
+def test_recording_defaults_to_lossless_first():
+    from config import CameraConfig
+    assert CameraConfig().record_codec == "auto"
+    src = open(os.path.join(os.path.dirname(__file__), "..", "Cameras", "zed_camera.py")).read()
+    assert 'AUTO_CODECS = ("h265-lossless", "lossless-cpu", "h265")' in src   # pyzed absent in CI
+
+
+def test_static_assets_and_pages_are_served(tmp_path, monkeypatch):
+    import threading
+    import urllib.request
+    from http.server import ThreadingHTTPServer
+    import app.backend as be
+    import app.server as sv
+    monkeypatch.setattr(be, "SWINGS", str(tmp_path))
+    monkeypatch.setattr(sv, "SWINGS", str(tmp_path))
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), sv.make_handler(be.Backend(), restart=lambda: None))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base = "http://127.0.0.1:%d" % httpd.server_address[1]
+    try:
+        with urllib.request.urlopen(base + "/static/app.css") as r:
+            assert r.headers["Content-Type"].startswith("text/css")
+        with urllib.request.urlopen(base + "/static/fonts/barlow-latin-400-normal.woff2") as r:
+            assert r.headers["Content-Type"] == "font/woff2"
+        with pytest.raises(urllib.error.HTTPError):
+            urllib.request.urlopen(base + "/static/../server.py")
+        page = sv.swing_page({"id": "x", "files": ["replay.json"],
+                              "swing": {"metrics": {"contact_detected": False, "peak_bat_speed_mph": 61.0}}})
+        assert "Peak barrel speed" in page and "Dry swing" in page and "Sweet spot at contact" not in page
+    finally:
+        httpd.shutdown()

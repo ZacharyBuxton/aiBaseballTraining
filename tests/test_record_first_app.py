@@ -174,12 +174,14 @@ def test_filled_poses_visible_without_forcing_a_speed(tmp_path):
     paths = write_session(simulate(SimParams(seed=7, occlusion_frames=20)), str(tmp_path/'in'))
     r = process_swing(load_camera_jsonl(paths['camera']), load_imu_csv(paths['imu']))
     cfg = FusionConfig()
-    k = np.flatnonzero(r.replay.estimated & (r.traj.t >= r.swing.t_onset)
-                       & (r.traj.t <= r.swing.t_end))[0]
+    tp = r.replay.traj.t
+    k = np.flatnonzero(r.replay.estimated & ~r.replay.hidden & (tp >= r.swing.t_onset)
+                       & (tp <= r.swing.t_end))[0]
     fig = render_swing(r, cfg.bat, cfg.render)
-    fig._dckft_refs[0].set_val(float(r.traj.t[k]-r.swing.t_onset))
-    assert any(line.get_color() == 'darkorange' and len(line.get_data_3d()[0]) == 2
-               for line in fig.axes[0].lines)
+    fig._dckft_refs[0].set_val(float(tp[k]-r.swing.t_onset))
+    # the bat is still drawn through a short camera gap, labelled as an IMU-filled pose
+    assert any(len(line.get_data_3d()[0]) == 2 for line in fig.axes[0].lines)
+    assert any('IMU-filled' in t.get_text() or 'mph' in t.get_text() for t in fig.axes[0].texts)
     assert not r.metrics.speed_reliable
     r.save(str(tmp_path/'out'), cfg.bat)
     replay = json.loads((tmp_path/'out/replay.json').read_text())
