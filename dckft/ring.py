@@ -4,7 +4,7 @@ ring.py -- the advisor's ring-buffer swing trigger (from Inertial_Sensors_Captur
 The IMU streams continuously. A rolling pre-roll of PRE frames is always kept; when the trigger
 signal crosses ABOVE the threshold (a rising edge, after at least one quiet sample) the window
 becomes [PRE frames before] + [the trigger frame and the following POST-1 frames]. Defaults:
-1200 + 1200 frames = 3 s + 3 s at 400 Hz, trigger |omega| > 10 rad/s on the ICM45686 gyro.
+600 + 600 frames = 1.5 s + 1.5 s at 400 Hz (the advisor's example used 1200 + 1200), trigger |omega| > 10 rad/s on the ICM45686 gyro.
 
 States, exactly as in the example:
   arm       filling the pre-roll; a rising edge with a full pre-roll starts a window
@@ -15,7 +15,7 @@ States, exactly as in the example:
 A window never spans a discontinuity: a duplicate / out-of-order frame is ignored, and a gap
 (device time step > max_dt_us, i.e. missing frames), a device reboot or an invalid sample resets
 the ring and requires a quiet sample before the next edge -- so a saved window is always a
-continuous 6 s of frames.
+continuous 3 s of frames.
 
 Camera frames are kept in a time-indexed buffer alongside (CameraRing) and cut to the same span.
 """
@@ -40,7 +40,7 @@ class RingWindow:
 
 
 class SwingRing:
-    def __init__(self, pre_frames: int = 1200, post_frames: int = 1200, threshold: float = 10.0,
+    def __init__(self, pre_frames: int = 600, post_frames: int = 600, threshold: float = 10.0,
                  signal_of: Callable = None, time_of: Callable = None, valid_of: Callable = None,
                  max_dt_s: float = 0.00375):
         if not (math.isfinite(threshold) and threshold > 0):

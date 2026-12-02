@@ -21,6 +21,8 @@ class ReplayFill:
     nearest_support_s: np.ndarray
     accel_used: np.ndarray
     pose_supported: np.ndarray = None
+    confidence: np.ndarray = None      # 1 = camera pose; decays with distance from camera support
+    hidden: np.ndarray = None          # estimate too far from any camera pose to show
 
 
 def build_replay(traj, acc_world=None, acc_valid=None):
@@ -81,11 +83,13 @@ def build_replay(traj, acc_world=None, acc_valid=None):
 
 
 def camera_guided_replay(traj, t_camera, knob_camera, axis_camera,
-                         acc_world=None, acc_valid=None, max_gap_s=.06):
+                         acc_world=None, acc_valid=None, max_gap_s=.06,
+                         max_fill_s=.25, display_hz=240.0):
     """Camera-first display poses, with IMU motion only across missing optical intervals.
 
     Use exact camera timestamps internally so optical anchors are not rounded to an IMU
-    sample. Return at the original IMU times. Metric validity stays entirely independent.
+    sample. Return on an even display timeline (camera + IMU span). Gaps longer than
+    max_fill_s from any camera pose are hidden (NaN). Metric validity stays independent.
     The bat line is fitted to the cleaned marker positions, not to the wrist prediction.
     """
     t = np.asarray(traj.t)
@@ -141,15 +145,29 @@ def camera_guided_replay(traj, t_camera, knob_camera, axis_camera,
         pos[inside] = (1-f)*pc[i]+f*pc[i+1]
         vel[inside] = (pc[i+1]-pc[i])/(tc[i+1]-tc[i])
         axis[inside] = Q.rotate(Q.from_rotvec(f*Q.to_rotvec(Q.from_two_vectors(uc[i],uc[i+1]))), uc[i])
-    at = np.searchsorted(joint, t)
-    axis = axis[at]
-    support = optical_support(t, tc, max_gap_s, guard_s=0)
-    j = np.searchsorted(tc, t)
-    nearest = np.minimum(abs(t-tc[np.clip(j-1,0,len(tc)-1)]),
-                         abs(t-tc[np.clip(j,0,len(tc)-1)]))
-    # An isolated optical anchor still constrains its nearest IMU sample. Do not erase
-    # it with the 40 ms guard used exclusively for speed reliability.
-    support |= nearest <= .5*np.median(np.diff(t))+1e-8
-    metric_valid = np.ones(len(t), bool) if traj.valid is None else traj.valid.copy()
-    replay = Trajectory(t.copy(),pos[at],vel[at],axis,np.gradient(axis,t,axis=0),metric_valid)
-    return ReplayFill(replay,~support,nearest,filled.accel_used[at] & ~support,support)
+    # Display timeline: evenly spaced and spanning camera AND IMU times. Built on the joint
+    # camera+IMU grid, so a radio dropout never deletes camera-observed motion.
+    td = np.arange(joint[0], joint[-1] + .5 / display_hz, 1.0 / display_hz)
+    td = td[td <= joint[-1] + 1e-9]
+    pos_d, vel_d, axis_d = interp(joint, pos, td), interp(joint, vel, td), interp(joint, axis, td)
+    axis_d /= np.linalg.norm(axis_d, axis=1, keepdims=True)
+    support = optical_support(td, tc, max_gap_s, guard_s=0)
+    j = np.searchsorted(tc, td)
+    nearest = np.minimum(abs(td-tc[np.clip(j-1,0,len(tc)-1)]),
+                         abs(td-tc[np.clip(j,0,len(tc)-1)]))
+    # An isolated optical anchor still constrains its nearest display sample.
+    support |= nearest <= .5 / display_hz + 1e-8
+    estimated = ~support
+    # Confidence falls with distance from the nearest camera pose. Beyond max_fill_s the wrist
+    # IMU cannot hold the bat's pose, so the pose is hidden instead of shown as believable.
+    confidence = np.where(support, 1.0, np.exp(-nearest / max(max_fill_s / 3, 1e-3)))
+    hidden = estimated & (nearest > max_fill_s)
+    pos_d[hidden] = np.nan
+    vel_d[hidden] = np.nan
+    axis_d[hidden] = np.nan
+    metric_valid = (np.ones(len(td), bool) if traj.valid is None else
+                    np.interp(td, t, np.asarray(traj.valid, float)) >= .999)
+    accel_used = np.interp(td, joint, filled.accel_used.astype(float)) >= .5
+    replay = Trajectory(td, pos_d, vel_d, axis_d, np.gradient(axis_d, td, axis=0), metric_valid)
+    return ReplayFill(replay, estimated, nearest, accel_used & estimated, support,
+                      confidence=confidence, hidden=hidden)

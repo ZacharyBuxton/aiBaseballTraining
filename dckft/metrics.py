@@ -18,7 +18,7 @@ All angles use `up` = -gravity in the camera/world frame.
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from typing import Optional
 
 import numpy as np
@@ -63,6 +63,7 @@ class SwingMetrics:
     contact_detected: bool
     speed_reliable: bool = True
     speed_note: str = ""
+    quality_checks: dict = field(default_factory=dict)
     speed_valid_fraction: float = 1.0
     # Angles are judged on their own: they need the bat POSE seen at contact, not the speed
     # peak (advisor: attack angle and vertical bat angle are the end-of-project goal).

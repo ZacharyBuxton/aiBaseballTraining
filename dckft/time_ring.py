@@ -23,7 +23,7 @@ class TimedWindow:
 
 
 class TimeSwingRing:
-    def __init__(self, threshold=10., signal_of=None, pre_s=3., post_s=3., gap_s=.01):
+    def __init__(self, threshold=10., signal_of=None, pre_s=1.5, post_s=1.5, gap_s=.01):
         if not all(math.isfinite(v) and v > 0 for v in (threshold, pre_s, post_s, gap_s)):
             raise ValueError('Positive finite trigger, window durations and gap size required')
         self.threshold, self.pre_s, self.post_s = threshold, pre_s, post_s

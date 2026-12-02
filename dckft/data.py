@@ -50,6 +50,39 @@ def unwrap_tx_us(tx: np.ndarray) -> np.ndarray:
     return tx + wraps * (2 ** 32)
 
 
+def clock_segments(tx_us: np.ndarray, host_ns: np.ndarray, max_jump_s: float = 0.5) -> list:
+    """Split a recording where the IMU's clock restarted (reboot, brown-out, radio re-pair).
+
+    A restart makes the device counter jump back (or far forward) while host time moves on
+    normally; a single linear fit across it would fold seconds of data onto each other.
+    Returns a list of index slices, one per continuous clock segment.
+    """
+    tx = np.asarray(tx_us, dtype=np.int64)
+    host = np.asarray(host_ns, dtype=np.float64) * 1e-9
+    n = len(tx)
+    if n < 2:
+        return [slice(0, n)]
+    d_tx = np.diff(tx).astype(float)
+    wrap = (d_tx < -(2 ** 31)) & (tx[:-1] > 0.9 * 2 ** 32)          # genuine 32-bit wrap
+    d_tx[wrap] += 2 ** 32
+    d_host = np.diff(host)
+    breaks = np.flatnonzero((d_tx < 0) | (np.abs(d_tx * 1e-6 - d_host) > max_jump_s)) + 1
+    edges = np.concatenate([[0], breaks, [n]])
+    return [slice(int(a), int(b)) for a, b in zip(edges[:-1], edges[1:]) if b > a]
+
+
+def _map_segment(tx_us: np.ndarray, host_ns: np.ndarray) -> np.ndarray:
+    tx = unwrap_tx_us(tx_us).astype(float) * 1e-6
+    host = np.asarray(host_ns, dtype=np.float64) * 1e-9
+    if len(tx) < 10:                    # too short to fit a clock: use arrival time
+        return host.copy()
+    h0 = host[0]
+    b, a = np.polyfit(tx - tx[0], host - h0, 1)
+    fit = a + b * (tx - tx[0])
+    resid = (host - h0) - fit
+    return h0 + fit + np.percentile(resid, 5)
+
+
 def map_device_clock(tx_us: np.ndarray, host_ns: np.ndarray) -> np.ndarray:
     """
     Map the IMU's microsecond counter onto the host clock.
@@ -57,15 +90,14 @@ def map_device_clock(tx_us: np.ndarray, host_ns: np.ndarray) -> np.ndarray:
     Host stamps carry USB/radio batching jitter (several frames share one read time), while the
     device counter is smooth. Fit host = a + b * tx, then shift so the fit hugs the *earliest*
     arrivals (5th percentile of residuals) -- the best estimate of minimum transport latency.
-    Returns seconds.
+    Each clock segment (see clock_segments: IMU restarts) is fitted separately. Returns seconds.
     """
-    tx = unwrap_tx_us(tx_us).astype(float) * 1e-6
-    host = np.asarray(host_ns, dtype=np.float64) * 1e-9
-    h0 = host[0]
-    b, a = np.polyfit(tx - tx[0], host - h0, 1)
-    fit = a + b * (tx - tx[0])
-    resid = (host - h0) - fit
-    return h0 + fit + np.percentile(resid, 5)
+    tx = np.asarray(tx_us)
+    host = np.asarray(host_ns)
+    out = np.empty(len(tx), dtype=np.float64)
+    for seg in clock_segments(tx, host):
+        out[seg] = _map_segment(tx[seg], host[seg])
+    return out
 
 
 def load_imu_csv(path: str) -> ImuData:

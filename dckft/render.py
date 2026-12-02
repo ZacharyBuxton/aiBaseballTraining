@@ -1,11 +1,10 @@
 """
 render.py -- 3D swing replay window (matplotlib; runs on the Jetson with no extra installs).
 
-Layout:
-  left   3D view: bat at the current instant, sweet-spot path coloured by speed, the contact
-         bat (red), and the fitted swing plane
-  right  headline metrics + coaching notes
-  bottom bat-speed / hand-speed vs time, with a cursor that follows playback
+Layout (the original simple render):
+  title  speed headline, then attack angle and vertical bat angle
+  left   3D view: the bat at contact and the sweet-spot path (dashed = IMU-filled)
+  right  barrel speed vs time, with a cursor that follows playback
 
 Controls: Play/Pause button, time slider, mouse-drag to orbit. Space = play/pause.
 
@@ -47,7 +46,11 @@ def _set_equal(ax, pts):
 
 def render_swing(result, bat: BatConfig, rcfg: RenderConfig = RenderConfig(),
                  out_dir: Optional[str] = None, title: str = "DC-KFT swing"):
-    """Camera-led replay, labelled IMU/model gap estimates, separate speed validity."""
+    """One bat, one path, one speed chart; stop at swing end (the original simple render).
+
+    The bat and its path come from the camera-led replay (the same poses as the web page);
+    dashed path = IMU-bridged estimate between camera poses. Speed comes from the metric track.
+    """
     import matplotlib
     if not rcfg.show:
         matplotlib.use("Agg")
@@ -55,57 +58,64 @@ def render_swing(result, bat: BatConfig, rcfg: RenderConfig = RenderConfig(),
     from matplotlib.widgets import Button, Slider
 
     tr, sw, m = result.traj, result.swing, result.metrics
-    replay = getattr(result, 'replay', None)
+    replay = getattr(result, "replay", None)
     pose = replay.traj if replay is not None else tr
-    t = tr.t
-    first = int(np.clip(np.searchsorted(t, sw.t_onset-.10), 0, len(t)-1))
-    last = int(np.clip(np.searchsorted(t, sw.t_end, side="right")-1, first, len(t)-1))
+    tp = pose.t
+    first = int(np.clip(np.searchsorted(tp, sw.t_onset - .10), 0, len(tp) - 1))
+    last = int(np.clip(np.searchsorted(tp, sw.t_end, side="right") - 1, first, len(tp) - 1))
     if last <= first:
         raise ValueError("Swing window is too short to render")
-    valid = np.ones(len(t), bool) if tr.valid is None else tr.valid.copy()
-    active = (t >= sw.t_onset) & (t <= sw.t_end)
-    speed = tr.speed(bat.sweet_spot_s_m) * MPS_TO_MPH
     visible = np.isfinite(pose.knob).all(axis=1) & np.isfinite(pose.axis).all(axis=1)
-    estimated = replay.estimated if replay is not None else ~valid
-    valid &= ~estimated
+    estimated = (replay.estimated if replay is not None else
+                 ~(np.ones(len(tp), bool) if tr.valid is None else tr.valid))
+    active = (tp >= sw.t_onset) & (tp <= sw.t_end)
     B = _display_basis(result.up)
-    origin = pose.knob[first]
-    D = lambda p: (np.asarray(p)-origin) @ B.T
+    k0 = first + int(np.argmax(visible[first:last + 1])) if visible[first:last + 1].any() else first
+    origin = pose.knob[k0]
+    D = lambda p: (np.asarray(p) - origin) @ B.T
     knob, tip = D(pose.knob), D(pose.point(bat.length_m))
     path = D(pose.point(bat.sweet_spot_s_m))
-    path[~(visible & active)] = np.nan
-    camera_path, gap_path = path.copy(), path.copy()
-    camera_path[estimated] = np.nan
-    gap_path[~estimated] = np.nan
-    trel = t-sw.t_onset
-    shown_speed = np.where(valid & active & np.isfinite(speed), speed, np.nan)
+    path[~(visible & active)] = np.nan                  # never draw a teleport across hidden poses
+    cam_path, est_path = path.copy(), path.copy()
+    cam_path[estimated] = np.nan
+    est_path[~estimated] = np.nan
+
+    # speed: metric track only (optically supported samples)
+    t = tr.t
+    valid = np.ones(len(t), bool) if tr.valid is None else tr.valid.copy()
+    speed = tr.speed(bat.sweet_spot_s_m) * MPS_TO_MPH
+    shown_speed = np.where(valid & (t >= sw.t_onset) & (t <= sw.t_end) & np.isfinite(speed), speed, np.nan)
+    trel_s = t - sw.t_onset
+    trel = tp - sw.t_onset
 
     fig = plt.figure(figsize=(11, 7))
     if fig.canvas.manager and hasattr(fig.canvas.manager, "set_window_title"):
         fig.canvas.manager.set_window_title(title)
-    ax = fig.add_axes([.02,.28,.64,.65], projection="3d")
-    axs = fig.add_axes([.69,.36,.28,.42])
-    ax.plot(*camera_path[first:last+1].T, color="deeppink", lw=2, label="Camera-supported")
-    ax.plot(*gap_path[first:last+1].T, color="darkorange", lw=2, ls="--", label="IMU/model gap estimate")
-    ax.legend(loc='lower left', fontsize=8)
-    points = np.vstack([knob[first:last+1][visible[first:last+1]],
-                        tip[first:last+1][visible[first:last+1]]])
+    ax = fig.add_axes([.02, .28, .64, .65], projection="3d")
+    axs = fig.add_axes([.69, .36, .28, .42])
+    ax.plot(*cam_path[first:last + 1].T, color="deeppink", lw=2)
+    if np.isfinite(est_path[first:last + 1]).any():
+        ax.plot(*est_path[first:last + 1].T, color="deeppink", lw=1.6, ls=(0, (3, 2)), alpha=.55,
+                label="dashed = IMU-filled between camera frames")
+        ax.legend(loc="lower left", fontsize=8, frameon=False)
+    sel = visible[first:last + 1]
+    points = np.vstack([knob[first:last + 1][sel], tip[first:last + 1][sel]])
     if not len(points):
-        points = np.vstack([knob[first:last+1], tip[first:last+1]])
+        points = np.zeros((2, 3))
     _set_equal(ax, points)
-    ax.set_xlabel("X (m)"); ax.set_ylabel("Y (m)"); ax.set_zlabel("Z up (m)")
+    ax.set_xlabel("x (m)"); ax.set_ylabel("y (m)"); ax.set_zlabel("up (m)")
     ax.view_init(elev=18, azim=-60)
     line, = ax.plot([], [], [], color="0.2", lw=5)
     dots, = ax.plot([], [], [], "o", color="deeppink", ms=6)
-    status = ax.text2D(.03,.95,"",transform=ax.transAxes,fontsize=11)
-    xyz_label = fig.text(.07,.265,'',fontsize=9,color='0.25')
-    axs.plot(trel[first:last+1], shown_speed[first:last+1], color="deeppink", lw=2)
+    status = ax.text2D(.03, .95, "", transform=ax.transAxes, fontsize=11)
+    sf = (t >= sw.t_onset - .10) & (t <= sw.t_end)
+    axs.plot(trel_s[sf], shown_speed[sf], color="deeppink", lw=2)
     axs.set_xlabel("Time from swing start (s)"); axs.set_ylabel("Estimated barrel speed (mph)")
     axs.set_xlim(trel[first], trel[last]); axs.grid(alpha=.25)
     cursor = axs.axvline(0, color="0.3")
     speed_label = "Estimated speed at impact" if m.contact_detected else "Estimated peak barrel speed"
-    headline = (speed_label + ": %.1f mph" % m.bat_speed_mph
-                if m.speed_reliable else "Barrel speed: unavailable (tracking gap)")
+    headline = (speed_label + ": %.1f mph" % (m.bat_speed_mph if m.contact_detected else m.peak_bat_speed_mph)
+                if m.speed_reliable else "Barrel speed: unavailable (tracking quality)")
     fig.suptitle(headline, fontsize=15, weight="bold")
     # The two angles the advisor wants (Blast definitions), one line under the headline
     deg = lambda v: "%+.1f\u00b0" % v if np.isfinite(v) else "unavailable"
@@ -114,73 +124,71 @@ def render_swing(result, bat: BatConfig, rcfg: RenderConfig = RenderConfig(),
              ha="center", fontsize=13, color="0.15")
     import textwrap
     footer = ("Dry swing: no impact measured. " if not m.contact_detected else "Impact detected. ")
-    footer += "Replay ends with the swing. Orange motion is an estimate, excluded from speed validation. "
-    footer += "Calibration RMS: %.1f deg. " % result.calib.rms_axis_deg
+    footer += "Replay ends with the swing; gaps are hidden. Calibration RMS: %.1f deg. " % result.calib.rms_axis_deg
     footer += m.speed_note
-    fig.text(.07,.20,textwrap.fill(footer,120),fontsize=9,color="0.35",va="top")
+    fig.text(.07, .20, textwrap.fill(footer, 120), fontsize=9, color="0.35", va="top")
+    spd_at = lambda tt: float(np.interp(tt, t, np.where(np.isfinite(shown_speed), shown_speed, np.nan)))
 
     def draw(k):
         k = int(np.clip(k, first, last))
         if visible[k]:
-            line.set_color('darkorange' if estimated[k] else '0.2')
-            line.set_linestyle('--' if estimated[k] else '-')
-            line.set_data_3d(*np.vstack([knob[k],tip[k]]).T)
+            line.set_data_3d(*np.vstack([knob[k], tip[k]]).T)
             p = np.array([D(pose.point(s))[k] for s in bat.marker_s_m.values()])
             dots.set_data_3d(*p.T)
-            dots.set_color('darkorange' if estimated[k] else 'deeppink')
-            source = 'IMU/model gap estimate' if estimated[k] else 'Camera-supported pose'
-            speed_text = ('%.1f mph' % speed[k]) if valid[k] and np.isfinite(speed[k]) else 'speed withheld'
-            status.set_text('%.3f s | %s\n%s' % (trel[k], source, speed_text))
-            xyz_label.set_text('Barrel XYZ: (%+.3f, %+.3f, %+.3f) m | origin: knob at replay start' % tuple(D(pose.point(bat.sweet_spot_s_m))[k]))
+            v = spd_at(tp[k])
+            status.set_text("%.3f s | %s" % (trel[k], ("estimate %.1f mph" % v) if np.isfinite(v)
+                                              else ("IMU-filled pose" if estimated[k] else "camera pose")))
         else:
-            line.set_data_3d([],[],[]); dots.set_data_3d([],[],[])
-            status.set_text("%.3f s | Tracking gap - pose/speed not shown" % trel[k])
-            xyz_label.set_text('Barrel XYZ unavailable')
-        cursor.set_xdata([trel[k],trel[k]])
+            line.set_data_3d([], [], []); dots.set_data_3d([], [], [])
+            status.set_text("%.3f s | Tracking gap - pose not shown" % trel[k])
+        cursor.set_xdata([trel[k], trel[k]])
 
-    at = int(np.clip(np.searchsorted(t,m.t_contact),first,last))
+    at = int(np.clip(np.searchsorted(tp, m.t_contact), first, last))
     if m.contact_detected:
-        at = max(first,at-max(1,int(round(.0025/np.median(np.diff(t))))))
+        at = max(first, at - max(1, int(round(.0025 / np.median(np.diff(tp))))))
     draw(at)
     if out_dir:
         os.makedirs(out_dir, exist_ok=True)
         if rcfg.save_png:
-            fig.savefig(os.path.join(out_dir,"swing.png"),dpi=110)
+            fig.savefig(os.path.join(out_dir, "swing.png"), dpi=110)
         if rcfg.save_mp4:
-            dt = float(np.median(np.diff(t)))
-            frames = np.unique(np.r_[np.arange(first,last,max(1,int(round(dt**-1*rcfg.playback_speed/30)))),last])
-            _save_video(fig,draw,frames,os.path.join(out_dir,"swing.mp4"))
+            dt = float(np.median(np.diff(tp)))
+            frames = np.unique(np.r_[np.arange(first, last, max(1, int(round(dt ** -1 * rcfg.playback_speed / 30)))), last])
+            _save_video(fig, draw, frames, os.path.join(out_dir, "swing.mp4"))
             draw(at)
     if not rcfg.show:
         plt.close(fig)
         return None
-    slider = Slider(fig.add_axes([.22,.07,.64,.035]),"Time (s)",
-                    float(trel[first]),float(trel[last]),valinit=float(trel[first]))
-    btn = Button(fig.add_axes([.07,.06,.09,.055]),"Play")
-    state = {"k":first,"playing":False}
-    step = max(1,int(round(.03*rcfg.playback_speed/np.median(np.diff(t)))))
+    slider = Slider(fig.add_axes([.22, .07, .64, .035]), "Time (s)",
+                    float(trel[first]), float(trel[last]), valinit=float(trel[first]))
+    btn = Button(fig.add_axes([.07, .06, .09, .055]), "Play")
+    state = {"k": first, "playing": False}
+    step = max(1, int(round(.03 * rcfg.playback_speed / np.median(np.diff(tp)))))
+
     def slide(v):
-        state["k"] = int(np.clip(np.searchsorted(trel,v),first,last))
+        state["k"] = int(np.clip(np.searchsorted(trel, v), first, last))
         draw(state["k"]); fig.canvas.draw_idle()
     slider.on_changed(slide)
+
     def toggle(_=None):
         if state["k"] >= last:
             state["k"] = first
         state["playing"] = not state["playing"]
         btn.label.set_text("Pause" if state["playing"] else "Play")
     btn.on_clicked(toggle)
-    fig.canvas.mpl_connect("key_press_event",lambda e: toggle() if e.key == " " else None)
+    fig.canvas.mpl_connect("key_press_event", lambda e: toggle() if e.key == " " else None)
     timer = fig.canvas.new_timer(interval=30)
+
     def tick():
         if not state["playing"]:
             return
-        state["k"] = min(last,state["k"]+step)
+        state["k"] = min(last, state["k"] + step)
         slider.set_val(float(trel[state["k"]]))
         if state["k"] == last:
             state["playing"] = False
             btn.label.set_text("Replay")
     timer.add_callback(tick); timer.start()
-    fig._dckft_refs = (slider,btn,timer)
+    fig._dckft_refs = (slider, btn, timer)
     draw(first); toggle()
     return fig
 

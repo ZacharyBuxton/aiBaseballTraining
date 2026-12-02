@@ -45,14 +45,24 @@ class MarkerTrack:
     cam_measured: np.ndarray      # (M,3) camera measurement, NaN when not seen
     residual_mm: np.ndarray       # (M,) |measured - fused| where seen, NaN otherwise
 
-    def summary(self, t_cam, window) -> dict:
+    def summary(self, t_cam, window, fps=None) -> dict:
+        """Coverage against the FULL frame timeline: the camera JSONL omits frames with no
+        published points, so counting only its rows would report 100% across real dropouts."""
         m = (t_cam >= window[0]) & (t_cam <= window[1])
         seen = self.cam_seen[m]
         res = self.residual_mm[m][seen]
+        t_seen = t_cam[m][seen]
+        if fps and fps > 0:
+            expected = max(1, int(round((window[1] - window[0]) * fps)) + 1)
+            edges = np.concatenate([[window[0]], t_seen, [window[1]]])
+            gap = max(0.0, float(np.max(np.diff(edges))) - 1.0 / fps) * 1e3
+        else:
+            expected = max(1, len(seen))
+            gap = _longest_gap_ms(t_cam[m], seen)
         return {
-            "seen_pct": round(100.0 * float(seen.mean()), 1) if len(seen) else 0.0,
-            "frames_filled": int((~seen).sum()),
-            "longest_gap_ms": round(float(_longest_gap_ms(t_cam[m], seen)), 1),
+            "seen_pct": round(100.0 * min(1.0, len(t_seen) / expected), 1),
+            "frames_filled": int(max(0, expected - len(t_seen))),
+            "longest_gap_ms": round(float(gap), 1),
             "residual_rms_mm": round(float(np.sqrt(np.mean(res ** 2))), 2) if len(res) else None,
         }
 
@@ -64,9 +74,10 @@ class MarkerFill:
     tracks: Dict[str, MarkerTrack] = field(default_factory=dict)
     supported: np.ndarray = None
     cam_supported: np.ndarray = None
+    fps: float = 0.0                 # nominal camera rate, for coverage against the full timeline
 
     def summary(self, window) -> dict:
-        return {m: tr.summary(self.t_cam, window) for m, tr in self.tracks.items()}
+        return {m: tr.summary(self.t_cam, window, self.fps) for m, tr in self.tracks.items()}
 
 
 def _longest_gap_ms(t: np.ndarray, seen: np.ndarray) -> float:

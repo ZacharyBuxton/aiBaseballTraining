@@ -88,8 +88,10 @@ class SwingResult:
             "replay": ({
                 "estimated_samples": int(self.replay.estimated.sum()),
                 "total_samples": len(self.replay.traj.t),
-                "active_swing_estimated_fraction": float(self.replay.estimated[active].mean())
-                                                    if active.any() else None,
+                "active_swing_estimated_fraction": _active_fraction(self.replay.estimated,
+                                                                    self.replay.traj.t, self.swing),
+                "active_swing_hidden_fraction": _active_fraction(self.replay.hidden,
+                                                                 self.replay.traj.t, self.swing),
                 "max_distance_to_camera_support_s": round(float(self.replay.nearest_support_s.max()), 4),
                 "method": "camera-anchored replay; IMU/model estimates in optical gaps; metrics remain separate",
             } if self.replay is not None else None),
@@ -159,9 +161,14 @@ class SwingResult:
             return
         rp, sw = self.replay, self.swing
         tr = rp.traj
-        speed = self.traj.speed(bat_cfg.sweet_spot_s_m)
-        valid = (self.traj.valid.copy() if self.traj.valid is not None else np.ones(len(tr.t), bool))
+        ms = self.traj.speed(bat_cfg.sweet_spot_s_m)          # metric track, interpolated to display
+        ok = np.isfinite(ms)
+        speed = (np.interp(tr.t, self.traj.t[ok], ms[ok]) if ok.sum() > 1
+                 else np.full(len(tr.t), np.nan))
+        mv = (self.traj.valid if self.traj.valid is not None else np.ones(len(self.traj.t), bool))
+        valid = np.interp(tr.t, self.traj.t, (mv & ok).astype(float)) >= .999
         valid &= ~rp.estimated
+        conf = rp.confidence if rp.confidence is not None else (~rp.estimated).astype(float)
         frames = []
         with open(os.path.join(out_dir, 'replay.csv'), 'w', newline='') as f:
             w = csv.writer(f)
@@ -184,13 +191,47 @@ class SwingResult:
                         'speed': round(float(speed[i]*2.236936292), 2)
                                  if valid[i] and active and np.isfinite(speed[i]) else None,
                         'distance_to_camera_ms': round(float(rp.nearest_support_s[i]*1000), 1),
+                        'confidence': round(float(conf[i]), 3),
                     })
         with open(os.path.join(out_dir, 'replay.json'), 'w') as f:
             json.dump({'length_m': bat_cfg.length_m, 'sweet_spot_s_m': bat_cfg.sweet_spot_s_m,
                        'marker_s_m': bat_cfg.marker_s_m,
                        'up': np.asarray(self.up).tolist(), 'frames': frames,
+                       't_contact': (round(float(self.metrics.t_contact - sw.t_onset), 4)
+                                     if np.isfinite(self.metrics.t_contact) else None),
+                       'contact_detected': bool(self.metrics.contact_detected),
+                       't_end': round(float(sw.t_end - sw.t_onset), 4),
                        'note': 'Pink: camera-supported pose. Orange: IMU/model estimate, not a camera measurement.'},
                       f, allow_nan=False)
+
+
+def _active_fraction(mask, t, sw):
+    if mask is None:
+        return None
+    a = (t >= sw.t_onset) & (t <= sw.t_end)
+    return float(np.asarray(mask)[a].mean()) if a.any() else None
+
+
+def _quality_gate(metrics, cfg, sync_corr, calib_rms_deg, marker_summary) -> None:
+    """Withhold speed when sync, calibration or band agreement fail, and say which failed."""
+    sw = cfg.swing
+    failed = []
+    if sync_corr is not None and not sync_corr >= sw.min_sync_corr:
+        failed.append(f"camera/IMU timing match {sync_corr:.2f} < {sw.min_sync_corr:g}")
+    if not calib_rms_deg <= sw.max_calib_rms_deg:
+        failed.append(f"IMU vs camera bat axis {calib_rms_deg:.1f} deg > {sw.max_calib_rms_deg:g} deg")
+    res = [v["residual_rms_mm"] for v in (marker_summary or {}).values()
+           if v.get("residual_rms_mm") is not None]
+    if res and not float(np.median(res)) <= sw.max_marker_residual_mm:
+        failed.append(f"band residual {float(np.median(res)):.0f} mm > {sw.max_marker_residual_mm:g} mm")
+    metrics.quality_checks = {"sync_corr": sync_corr, "calib_rms_deg": calib_rms_deg,
+                              "marker_residual_mm": float(np.median(res)) if res else None,
+                              "failed": failed}
+    if failed:
+        metrics.speed_reliable = False
+        metrics.bat_speed_mph = metrics.peak_bat_speed_mph = metrics.peak_hand_speed_mph = float("nan")
+        metrics.speed_note = ("Speed withheld: " + "; ".join(failed) + ". "
+                              + (metrics.speed_note or "")).strip()
 
 
 def process_swing(cam: CameraData, imu: ImuData, cfg: FusionConfig = FusionConfig(),
@@ -323,8 +364,13 @@ def process_swing(cam: CameraData, imu: ImuData, cfg: FusionConfig = FusionConfi
              else [metrics.speed_note])
     tm["metrics"] = (time.perf_counter() - t1) * 1e3
     marker_fill = fill_markers(traj, cfg.bat, cam.t[cm], {m: p[cm] for m, p in cam.points.items()})
+    marker_fill.fps = fps
+    _quality_gate(metrics, cfg, corr if cfg.sync.use_xcorr else None, cal.rms_axis_deg,
+                  marker_fill.summary((sw.t_onset, sw.t_end)))
+    if not metrics.speed_reliable:
+        notes = [metrics.speed_note]
     replay = camera_guided_replay(traj, t_cam, knob_w, axis_w, acc_world, acc_valid,
-                                 cfg.swing.max_camera_gap_s)
+                                 cfg.swing.max_camera_gap_s, cfg.swing.max_display_fill_s)
     tm["total"] = (time.perf_counter() - t_start) * 1e3
 
     res = SwingResult(swing=sw, metrics=metrics, notes=notes, traj=traj, ekf=ekf, calib=cal, up=up,

@@ -100,12 +100,12 @@ class SwingConfig:
     trigger_rads: float = 10.0          # |omega| trigger (rad/s, ~570 dps), as in the example
     # Ring buffer (advisor example): frames kept before the trigger frame / from it onward,
     # and the largest device-time step allowed inside one window (bigger = missing frames).
-    ring_pre_frames: int = 1200         # 3 s at 400 Hz
-    ring_post_frames: int = 1200        # 3 s at 400 Hz
+    ring_pre_frames: int = 600          # 1.5 s at 400 Hz
+    ring_post_frames: int = 600         # 1.5 s at 400 Hz
     ring_max_dt_us: float = 3750.0
     # Web continuous capture uses elapsed time, independent of packet/sample count.
-    capture_pre_s: float = 3.0
-    capture_post_s: float = 3.0
+    capture_pre_s: float = 1.5
+    capture_post_s: float = 1.5
     end_rads: float = 4.0
     min_gap_s: float = 1.5
     pre_roll_s: float = 1.0             # data kept before onset (stance -> calibration)
@@ -118,7 +118,12 @@ class SwingConfig:
     still_accel_ms2: float = 3.0
     max_duration_s: float = 1.2        # bound one swing; reset movement starts a new event
     max_camera_gap_s: float = 0.06     # longer optical gaps are NOT reliable speed samples
+    max_display_fill_s: float = 0.25   # replay shows IMU-bridged poses only this close to a camera pose
     reacquire_guard_s: float = 0.04    # exclude both edges of a long gap from speed metrics
+    # Speed is only reported when the fusion itself checks out (not just optical coverage)
+    min_sync_corr: float = 0.5         # camera/IMU motion match after time alignment
+    max_calib_rms_deg: float = 5.0     # IMU-predicted vs camera bat axis disagreement
+    max_marker_residual_mm: float = 30.0   # fused bands vs camera bands (median over bands)
 
 
 @dataclass
