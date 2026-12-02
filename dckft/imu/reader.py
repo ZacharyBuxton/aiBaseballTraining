@@ -169,8 +169,11 @@ def run_serial(cfg: ImuConfig, sinks, max_samples: int = 0, duration_s: float = 
                 break
             if not quiet and time.time() - t_last_print >= 1.0:
                 rate = n / (time.time() - t_start)
+                errs = "".join(f" {k}={getattr(parser, k)}" for k in ("crc_failures", "payload_failures")
+                               if hasattr(parser, k))
                 print(f"\r{n} samples  {rate:6.1f} Hz  resyncs={parser.resyncs} "
-                      f"skipped={parser.skipped_bytes}B", end="", flush=True)
+                      f"skipped={parser.skipped_bytes}B{errs}",
+                      end="" if sys.stdout.isatty() else "\n", flush=True)
                 t_last_print = time.time()
     finally:
         ser.close()
