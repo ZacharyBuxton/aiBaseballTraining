@@ -15,6 +15,8 @@ from dckft.data import imu_from_samples
 from dckft.run import make_ring
 from dckft.time_ring import TimeSwingRing
 
+from .imu_health import ImuHealth
+
 
 class CsvTail:
     """Read complete rows only; a concurrent writer may stop midway through a line."""
@@ -82,6 +84,9 @@ class TriggerCapture:
         self.ring = TimeSwingRing(strict.threshold, strict.signal_of,
                                   sw.capture_pre_s, sw.capture_post_s)
         self.tail = CsvTail(self.session/'imu_session.csv')
+        self.health = ImuHealth(backend.cfg.imu.nominal_rate_hz, str(self.session/'imu.log'))
+        backend.imu_health = self.health
+        self.last_imu_host = 0
         self.pending = []
         self.work = queue.Queue()
         self.count = self.saved = self.failed = self.processing = 0
@@ -104,7 +109,7 @@ class TriggerCapture:
         try:
             imu_proc = b._start_child('imu', imu_cmd, str(self.session))
             camera_proc = b._start_child('camera', camera_cmd, str(self.session))
-            b.say('Continuous capture opening. Wait for the three-second pre-roll to arm.')
+            b.say('Continuous capture opening. Wait for ARMED (%g s IMU pre-roll).' % self.ring.pre_s)
             while not b.stop_evt.wait(.05):
                 if imu_proc.poll() is not None:
                     raise RuntimeError('IMU reader stopped; see imu.log')
@@ -143,6 +148,7 @@ class TriggerCapture:
             sample = sample_from_row(row)
             self.backend.n_frames['imu'] += 1
             self.last_imu_host = sample['ts_ns_host']
+            self.health.update(sample['t_dev_s'], sample['gyro'], sample['accel'])
             if self.camera_first is None or sample['ts_ns_host'] < self.camera_first:
                 continue
             was_pending = self.ring.pending
@@ -150,10 +156,10 @@ class TriggerCapture:
             done = self.ring.push(sample)
             if (not was_ready and self.ring.first_t is not None
                     and self.ring.last_t-self.ring.first_t >= self.ring.pre_s):
-                self.backend.say('ARMED: swing once. Saving %.0f s before and %.0f s after the IMU threshold.' % (
+                self.backend.say('ARMED: swing once. Saving %g s before and %g s after the IMU threshold.' % (
                     self.ring.pre_s, self.ring.post_s))
             if was_pending is None and self.ring.pending is not None:
-                self.backend.say('SWING TRIGGERED: collecting %.0f seconds after threshold ...' % self.ring.post_s)
+                self.backend.say('SWING TRIGGERED: collecting %g s after threshold ...' % self.ring.post_s)
             if done is not None:
                 self.persist_window(done)
         if self.ring.pending is not None:

@@ -25,71 +25,147 @@ from .backend import SWINGS, Backend, git_info, git_pull
 TYPES = {".png": "image/png", ".mp4": "video/mp4", ".json": "application/json",
          ".csv": "text/csv; charset=utf-8", ".jsonl": "text/plain; charset=utf-8",
          ".txt": "text/plain; charset=utf-8", ".log": "text/plain; charset=utf-8"}
+STATIC_TYPES = {".css": "text/css; charset=utf-8", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8"}
 
-STYLE = """
-:root{--bg:#fafafa;--fg:#1a1a1a;--muted:#666;--card:#fff;--line:#ddd;--pink:#e0187a}
-@media (prefers-color-scheme:dark){:root{--bg:#141414;--fg:#eee;--muted:#999;--card:#1e1e1e;--line:#333}}
-*{box-sizing:border-box}body{margin:0;font:15px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--fg)}
-main{max-width:980px;margin:0 auto;padding:16px}h1{font-size:20px;margin:0 0 4px}
-.muted{color:var(--muted);font-size:13px}.card{background:var(--card);border:1px solid var(--line);
-border-radius:10px;padding:14px;margin:12px 0}button{font:inherit;padding:9px 14px;border-radius:8px;
-border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer;margin:4px 6px 4px 0}
-button.primary{background:var(--pink);border-color:var(--pink);color:#fff}button:disabled{opacity:.45;cursor:default}
-table{width:100%;border-collapse:collapse}td,th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left}
-th{font-size:12px;color:var(--muted);font-weight:600}tr.row{cursor:pointer}tr.row:hover{background:rgba(224,24,122,.07)}
-.big{font-size:26px;font-weight:700}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
-img{max-width:100%;border-radius:8px;border:1px solid var(--line);background:#fff}a{color:var(--pink)}
-pre{white-space:pre-wrap;font-size:12px;margin:0}
-@media (max-width:600px){.src{display:none}td,th{padding:6px 3px;font-size:13px}}
-"""
+ICON = ('<svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">'
+        '<path d="M4 22 21 5" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>'
+        '<path d="M8.6 17.4l1.8 1.8M13 13l1.8 1.8M17.6 8.4l1.8 1.8" stroke="var(--pink)" stroke-width="3" '
+        'stroke-linecap="round"/></svg>')
+ARROW = ('<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5" '
+         'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>')
 
-INDEX = """<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
-<title>DC-KFT Swings</title><style>""" + STYLE + """</style></head><body><main>
-<h1>DC-KFT swing recorder</h1><div class=muted id=git></div>
-<div class=card>
-  <div><b>Status:</b> <span id=msg>...</span></div>
-  <div class=muted id=ring></div>
-  <div style="margin-top:8px">
-    <label>Camera mode <select id=captureMode>
-      <option value="120fps">High FPS: 960 × 600, 120 FPS</option>
-      <option value="1080p60">High quality: 1920 × 1080, 60 FPS</option>
-    </select></label>
-    <label>Capture <select id=captureKind onchange="tick()">
-      <option value="triggered">Continuous: IMU trigger, 3 s before + 3 s after</option>
-      <option value="clip">Manual test clip</option></select></label>
-    <label>Test clip length <select id=captureSeconds><option value="5">5 seconds</option>
-      <option value="10">10 seconds</option></select></label><br>
-    <button class=primary id=start onclick="post('/api/start')">Start continuous capture</button>
-    <button id=stop onclick="post('/api/stop')">Stop</button>
-    <button id=demo onclick="post('/api/demo')">Simulate swing (no hardware)</button>
-    <button id=update onclick="update()">Update from GitHub</button>
-  </div>
-  <div class=muted id=trigger></div><div class=muted id=cfg></div>
+
+def _head(title):
+    return ('<!doctype html><html lang=en><head><meta charset=utf-8>'
+            '<meta name=viewport content="width=device-width,initial-scale=1">'
+            '<meta name=theme-color content="#1d1a1c">'
+            f'<title>{title}</title><link rel=preload href="/static/fonts/barlow-condensed-latin-700-normal.woff2" '
+            'as=font type="font/woff2" crossorigin><link rel=stylesheet href="/static/app.css"></head><body>'
+            '<header class=top><div class=wrap><a class=brand href="/">' + ICON +
+            'DC-KFT <small>Swing recorder</small></a><span class=spacer></span>'
+            '<span class=code id=git></span></div></header>')
+
+
+INDEX = _head("DC-KFT swing recorder") + """
+<main class=wrap>
+<div class=console>
+  <section class=panel aria-labelledby=state-label>
+    <h2 id=state-label class=muted style="font:500 15px var(--body);margin:0">Capture</h2>
+    <div class=state id=state data-s=idle role=status aria-live=polite><i></i><span>Ready</span></div>
+    <p class=message id=msg>Connecting to the Jetson…</p>
+    <div class=actions>
+      <button class="btn primary" id=start onclick="post('/api/start')">Start continuous capture</button>
+      <button class=btn id=stop onclick="post('/api/stop')" disabled>Stop</button>
+      <button class="btn ghost" id=demo onclick="post('/api/demo')">Simulate swing</button>
+    </div>
+    <div class=options>
+      <label class="field wide">Capture
+        <select id=captureKind onchange="tick()">
+          <option value="triggered">Continuous: IMU trigger, 1.5 s before + 1.5 s after</option>
+          <option value="clip">Manual test clip</option></select></label>
+      <label class=field>Camera
+        <select id=captureMode>
+          <option value="120fps">High FPS · 960×600 · 120 FPS</option>
+          <option value="1080p60">High quality · 1920×1080 · 60 FPS</option></select></label>
+      <label class=field>Test clip length
+        <select id=captureSeconds><option value="5">5 seconds</option><option value="10">10 seconds</option></select></label>
+    </div>
+  </section>
+  <section class=panel aria-labelledby=sys-label>
+    <h2 id=sys-label>Sensors</h2>
+    <dl class=health>
+      <div><dt>IMU</dt><dd id=imu><span class=dot></span>Not running</dd></div>
+      <div><dt>IMU gaps &gt; 10 ms</dt><dd id=imugaps>–</dd></div>
+      <div><dt>Camera frames</dt><dd id=camframes>–</dd></div>
+      <div><dt>Trigger buffer</dt><dd id=ring>–</dd></div>
+    </dl>
+    <p class=trigger id=trigger></p>
+    <div class=actions><button class="btn ghost" id=update onclick="update()">
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3.5v3.4h-3.4"/></svg>
+      Update from GitHub</button></div>
+  </section>
 </div>
-<div class=card><b>Swings</b> <span class=muted>(click one to view)</span>
-<table><thead><tr><th>Time</th><th class=src>Source</th><th>Attack angle</th><th>Vertical bat angle</th>
-<th>Bat speed</th><th>Status</th></tr></thead><tbody id=swings></tbody></table></div>
-<div class=card><b>Log</b><pre id=log></pre></div>
-</main><script>
-const f=(v,u)=>v===null||v===undefined?'n/a':(v>0&&u=='°'?'+':'')+v.toFixed(1)+u;
-async function post(u){const body=u==='/api/start'?JSON.stringify({capture_mode:captureMode.value,capture_kind:captureKind.value,seconds:Number(captureSeconds.value)}):'{}';const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body});const j=await r.json();if(j.message)document.getElementById('msg').textContent=j.message;tick()}
-async function update(){if(!confirm('Pull the latest code from GitHub and restart the app?'))return;
- document.getElementById('msg').textContent='Updating...';const r=await fetch('/api/update',{method:'POST'});const j=await r.json();
- alert(j.output||j.message);setTimeout(()=>location.reload(),4000)}
-async function tick(){try{
- const s=await (await fetch('/api/status')).json();
- msg.textContent=s.message+(s.busy?'  (processing...)':'');ring.textContent=s.ring?('Capture buffer: '+s.ring+'  |  samples: IMU '+s.frames.imu+', camera '+s.frames.camera):'';
- trigger.textContent=s.trigger;cfg.textContent='Config: '+s.config;
- git.textContent='Code: '+s.git.commit+' ('+s.git.date+') '+s.git.subject;
- captureMode.disabled=captureKind.disabled=s.mode!='idle';captureSeconds.disabled=s.mode!='idle'||captureKind.value!='clip';start.textContent=captureKind.value=='triggered'?'Start continuous capture':'Record test clip';start.disabled=s.mode!='idle';stop.disabled=s.mode!='hardware';demo.disabled=s.mode!='idle'||s.busy;update.disabled=s.mode!='idle'||s.busy;
- log.textContent=s.log.join('\\n');
- const w=await (await fetch('/api/swings')).json();
- swings.innerHTML=w.map(x=>`<tr class=row onclick="location='/swing/${x.id}'"><td>${x.created||x.id}</td><td class=src>${x.source||''}</td>
- <td>${f(x.attack_angle_deg,'°')}</td><td>${f(x.vertical_bat_angle_deg,'°')}</td><td>${f(x.bat_speed_mph,' mph')}</td><td>${x.status||''}</td></tr>`).join('')
- ||'<tr><td colspan=6 class=muted>No swings yet. Press Start recording, or Simulate swing.</td></tr>';
-}catch(e){msg.textContent='(app not reachable)'}}
+
+<section class=list aria-labelledby=list-label>
+  <div class=list-head><h2 id=list-label>Swings</h2><span class="muted small" id=count></span></div>
+  <table><thead><tr><th>Time</th><th class=num>Attack angle</th><th class=num>Vertical bat angle</th>
+    <th class="num hide">Bat speed</th><th class=hide>Tracking</th></tr></thead>
+    <tbody id=swings><tr><td colspan=5 class=empty>Loading swings…</td></tr></tbody></table>
+</section>
+<details class=log><summary>Activity log</summary><pre id=log></pre></details>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const deg=v=>v==null?'<span class=muted>–</span>':(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(1)+'<span class=dg>°</span>';
+const mph=v=>v==null?'<span class=muted>–</span>':v.toFixed(1)+'<span>mph</span>';
+let last='';
+async function post(u){
+  const body=u==='/api/start'?JSON.stringify({capture_mode:captureMode.value,capture_kind:captureKind.value,seconds:Number(captureSeconds.value)}):'{}';
+  try{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body});const j=await r.json();
+    if(j.message)$('msg').textContent=j.message;}catch(e){$('msg').textContent='Could not reach the Jetson. Is run_app.py still running?'}
+  tick();
+}
+async function update(){
+  if(!confirm('Pull the latest code from GitHub and restart the app?'))return;
+  $('msg').textContent='Updating from GitHub…';
+  const r=await fetch('/api/update',{method:'POST'});const j=await r.json();
+  $('msg').textContent=(j.output||j.message||'').trim();setTimeout(()=>location.reload(),4500);
+}
+function stateOf(s){
+  if(s.mode==='processing')return['processing','Processing'];
+  if(s.mode==='demo')return['processing','Simulating'];
+  if(s.mode!=='hardware')return[s.busy?'processing':'idle',s.busy?'Processing':'Ready'];
+  if(s.capture_kind==='clip')return['live','Recording'];
+  const r=(s.ring||'').toLowerCase();
+  if(r.startsWith('triggered'))return['triggered','Swing captured'];
+  if(r.startsWith('armed'))return['armed','Armed · swing'];
+  return['live','Warming up'];
+}
+function tag(st){
+  st=st||'';const c=st==='ok'?'ok':/fail|error/i.test(st)?'bad':st?'warn':'';
+  const t=st==='ok'?'Good':st.startsWith('saved')?'Review tracking':st;return `<span class="tag ${c}">${esc(t)}</span>`;
+}
+async function tick(){
+  try{
+    const s=await (await fetch('/api/status')).json();
+    const [k,label]=stateOf(s);const el=$('state');el.dataset.s=k;el.querySelector('span').textContent=label;
+    $('msg').textContent=s.message||'';
+    $('git').textContent=s.git&&s.git.commit?`Code ${s.git.commit} · ${s.git.date}`:'';
+    $('git').title=s.git?s.git.subject:'';
+    const imu=s.imu;
+    $('imu').innerHTML=imu?`<span class="dot ${imu.state}"></span>${esc(imu.text)}`:'<span class=dot></span>Not running';
+    if(imu&&imu.parser)$('imu').title=imu.parser;
+    $('imugaps').textContent=imu?`${imu.gaps_over_10ms}${imu.largest_gap_ms?` · longest ${imu.largest_gap_ms.toFixed(0)} ms`:''}${imu.clock_restarts?` · ${imu.clock_restarts} restart(s)`:''}`:'–';
+    $('camframes').textContent=s.frames&&s.frames.camera?s.frames.camera.toLocaleString():'–';
+    $('ring').textContent=s.ring||'–';
+    $('trigger').textContent=s.trigger?'Trigger: '+s.trigger:'';
+    const idle=s.mode==='idle'&&!s.busy;
+    captureMode.disabled=captureKind.disabled=!idle;captureSeconds.disabled=!idle||captureKind.value!=='clip';
+    start.textContent=captureKind.value==='triggered'?'Start continuous capture':'Record test clip';
+    start.disabled=!idle;stop.disabled=s.mode!=='hardware';demo.disabled=!idle;update.disabled=!idle;
+    $('log').textContent=(s.log||[]).join('\\n');
+    const w=await (await fetch('/api/swings')).json();
+    const key=JSON.stringify(w.map(x=>[x.id,x.status]));
+    if(key!==last){last=key;
+      $('count').textContent=w.length?`${w.length} saved`:'';
+      $('swings').innerHTML=w.map(x=>{const h=`/swing/${encodeURIComponent(x.id)}`;
+        return `<tr><td><a href="${h}">${esc(x.created||x.id)}<br><span class="muted small">${esc(x.source||'')}</span></a></td>
+        <td class=num><a href="${h}" tabindex=-1>${deg(x.attack_angle_deg)}</a></td>
+        <td class=num><a href="${h}" tabindex=-1>${deg(x.vertical_bat_angle_deg)}</a></td>
+        <td class="num hide"><a href="${h}" tabindex=-1>${mph(x.bat_speed_mph)}</a></td>
+        <td class=hide><a href="${h}" tabindex=-1>${tag(x.status)}</a></td></tr>`}).join('')
+        ||'<tr><td colspan=5 class=empty>No swings yet. Start a capture, or press Simulate swing to test without hardware.</td></tr>';
+    }
+  }catch(e){const el=$('state');el.dataset.s='offline';el.querySelector('span').textContent='Offline';
+    $('msg').textContent='The app is not reachable. Check that run_app.py is running on the Jetson.'}
+}
 tick();setInterval(tick,1500);
 </script></body></html>"""
+
+
+def _deg(v):
+    return None if v is None else ("+" if v > 0 else "−" if v < 0 else "") + f"{abs(v):.1f}"
 
 
 def swing_page(d: dict) -> str:
@@ -98,79 +174,112 @@ def swing_page(d: dict) -> str:
     sj = d.get("swing", {})
     m = sj.get("metrics", {})
     diag = sj.get("diagnostics", {})
+    files = d.get("files", [])
+    contact = m.get("contact_detected", True)
+    reliable = m.get("speed_reliable", True)
+    speed = m.get("bat_speed_mph") if contact else m.get("peak_bat_speed_mph")
 
-    def deg(v):
-        return "n/a" if v is None else f"{v:+.1f}°"
+    def cell(label, value, unit, ref, ok=None):
+        u = '<small class=dg>°</small>' if unit == "°" else f'<small>{unit}</small>'
+        v = '<dd class=na>–</dd>' if value is None else f'<dd>{value}{u}</dd>'
+        cls = " in" if ok else ""
+        return f'<div><dt>{label}</dt>{v}<div class="ref{cls}">{ref}</div></div>'
 
-    def num(v, unit, fmt="{:.1f}"):
-        return "n/a" if v is None else fmt.format(v) + unit
+    aoa, vba = m.get("attack_angle_deg"), m.get("vertical_bat_angle_deg")
+    ttc = m.get("time_to_contact_s")
+    readout = (
+        cell("Attack angle", _deg(aoa), "°", "Blast target +6° to +14°",
+             aoa is not None and 6 <= aoa <= 14)
+        + cell("Vertical bat angle", _deg(vba), "°", "Blast college −23° to −33°",
+               vba is not None and -33 <= vba <= -23)
+        + cell("Bat speed at impact" if contact else "Peak barrel speed",
+               None if speed is None else f"{speed:.1f}", "mph",
+               "Sweet spot at contact" if contact else "Dry swing: no impact measured")
+        + cell("Time to contact" if contact else "Swing time",
+               None if ttc is None else f"{ttc * 1e3:.0f}", "ms", "From swing start"))
+    cam = ""
+    if m.get("attack_angle_cam_deg") is not None or m.get("vertical_bat_angle_cam_deg") is not None:
+        a, b = _deg(m.get("attack_angle_cam_deg")), _deg(m.get("vertical_bat_angle_cam_deg"))
+        cam = f"Camera-only check: attack {a or '–'}°, vertical {b or '–'}°."
 
-    cards = [("Attack angle", deg(m.get("attack_angle_deg")), "Blast target +6 to +14°"),
-             ("Vertical bat angle", deg(m.get("vertical_bat_angle_deg")), "Blast college −23 to −33°"),
-             ("Bat speed", num(m.get("bat_speed_mph"), " mph"), "sweet spot at impact"),
-             ("Time to contact", num(None if m.get("time_to_contact_s") is None else
-                                     m["time_to_contact_s"] * 1e3, " ms", "{:.0f}"), "")]
-    grid = "".join(f"<div class=card><div class=muted>{a}</div><div class=big>{b}</div>"
-                   f"<div class=muted>{c}</div></div>" for a, b, c in cards)
-    cam = (f"Camera-only check: attack {deg(m.get('attack_angle_cam_deg'))}, "
-           f"vertical {deg(m.get('vertical_bat_angle_cam_deg'))}") if m else ""
-    files = "".join(f'<a href="/files/{sid}/{html.escape(n)}">{html.escape(n)}</a> &nbsp; '
-                    for n in d.get("files", []))
+    replay = ""
+    if "replay.json" in files:
+        replay = f"""<section class=stage id=replay data-url="/files/{sid}/replay.json" aria-label="3D swing replay">
+  <canvas class=view aria-label="3D swing replay: drag to rotate, scroll to zoom"></canvas>
+  <div class=transport>
+    <button class="btn primary play" aria-label="Play"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4.5v11l9-5.5z" fill="currentColor"/></svg><span>Play</span></button>
+    <span class=time aria-live=off>0.000 s</span>
+    <input type=range min=0 max=1000 value=0 step=1 aria-label="Replay time">
+    <select class=rate aria-label="Playback speed"><option value="0.1">1/10 speed</option><option value="0.25" selected>1/4 speed</option>
+      <option value="1">Real time</option></select>
+    <select class=replay-view aria-label="Camera view"><option value="iso">3D</option><option value="xy">XY (top)</option>
+      <option value="xz">XZ (front)</option><option value="yz">YZ (side)</option></select>
+  </div>
+  <div class=legend><span><i></i>Camera-tracked path</span><span><i class=est></i>IMU/model estimate between camera frames</span>
+    <span><i class=ghost></i>Full swing path</span></div>
+  <canvas class=speedplot aria-label="Camera-supported barrel speed over time"></canvas>
+  <pre class=replay-coordinates></pre>
+  <p class=replay-status>Loading replay…</p>
+</section>
+<p class="note small">Drag to rotate, scroll to zoom. Coordinates in metres from the knob at swing start:
+X camera-right, Y forward, Z up. The bat is drawn only where a camera pose is within
+{html.escape(str(int(1000 * 0.25)))} ms; estimated motion is never used for speed.</p>
+<script src="/replay.js" defer></script>"""
+
     img = (f'<a href="/files/{sid}/swing.png" target=_blank><img src="/files/{sid}/swing.png" '
-           f'alt="swing render (click to open)"></a>' if "swing.png" in d.get("files", [])
-           else "<div class=muted>No render (processing failed — see status).</div>")
-    replay = (f'<div id="replay" data-url="/files/{sid}/replay.json">'
-              '<canvas style="width:100%;height:420px;touch-action:none" aria-label="3D swing replay"></canvas>'
-              '<p class="replay-status">Loading replay...</p><button>Play</button>'
-              '<input type="range" min="0" max="1" value="0" step="1" aria-label="Replay frame" style="width:55%">'
-              '<select aria-label="Playback speed"><option value="0.25">¼ speed</option>'
-              '<option value="0.5">½ speed</option><option value="1">Normal speed</option></select>'
-              '<label> View <select class="replay-view" aria-label="Camera view">'
-              '<option value="iso">3D</option><option value="xy">XY (top)</option>'
-              '<option value="xz">XZ (front)</option><option value="yz">YZ (side)</option></select></label>'
-              '<pre class="replay-coordinates"></pre>'
-              '<canvas class="speedplot" style="width:100%;height:170px" aria-label="Camera-supported barrel speed over time"></canvas>'
-              '<p class="muted">Coordinates in metres relative to the knob at replay start: X camera-right, Y horizontal forward, Z up.</p>'
-              '<p class="muted">Drag to rotate; scroll to zoom. Pink: camera-supported. '
-              'Orange dashed: IMU/model estimate. Camera-supported poses include short interpolation '
-              'between observations. Estimated gap motion is excluded from speed validation.</p>'
-              '</div><script src="/replay.js" defer></script>'
-              if 'replay.json' in d.get('files', []) else '')
-    keys = ("time_offset_ms", "camera_coverage", "calib_rms_axis_deg", "sync_correlation", "imu_gaps_over_10ms")
-    dtext = ", ".join(f"{k} {diag.get(k)}" for k in keys if k in diag)
-    quality = meta.get('camera_quality', {})
-    quality_text = ''
+           f'alt="Swing report image: speed, attack angle, vertical bat angle, bat path"></a>'
+           if "swing.png" in files else '<p class=muted>No report image (processing failed; see the log).</p>')
+
+    quality = meta.get("camera_quality", {}) or {}
+    rp = diag.get("replay") or {}
+    qc = m.get("quality_checks") or {}
+    facts = []
+
+    def fact(k, v):
+        facts.append(f"<div><dt>{k}</dt><dd>{html.escape(str(v))}</dd></div>")
+    if "camera_coverage" in diag:
+        fact("Camera coverage in swing", f"{100 * diag['camera_coverage']:.0f}%")
+    if rp.get("active_swing_estimated_fraction") is not None:
+        fact("IMU-filled replay in swing", f"{100 * rp['active_swing_estimated_fraction']:.0f}%")
+    if rp.get("active_swing_hidden_fraction"):
+        fact("Hidden (too far from camera)", f"{100 * rp['active_swing_hidden_fraction']:.0f}%")
+    if "time_offset_ms" in diag:
+        fact("Camera ↔ IMU time offset", f"{diag['time_offset_ms']:+.1f} ms")
+    if "sync_correlation" in diag:
+        fact("Timing match", f"{diag['sync_correlation']:.2f} (≥ 0.5 good)")
+    if "calib_rms_axis_deg" in diag:
+        fact("IMU vs camera bat axis", f"{diag['calib_rms_axis_deg']:.1f}° (≤ 5° good)")
+    if qc.get("marker_residual_mm") is not None:
+        fact("Band residual", f"{qc['marker_residual_mm']:.0f} mm (≤ 30 mm good)")
+    if "imu_gaps_over_10ms" in diag:
+        fact("IMU gaps > 10 ms", diag["imu_gaps_over_10ms"])
     if quality:
-        fps = quality.get('effective_saved_fps')
-        fraction = quality.get('tracking_fraction_entire_clip', 0)
-        quality_text = ('Saved video: %s frames, %s FPS. Frames with raw 3D positions over the '
-                        'entire clip: %.1f%%. These counts include stance and finish.' %
-                        (quality.get('saved_frames'), 'n/a' if fps is None else '%.1f' % fps,
-                         100*fraction))
-    replay_info = diag.get('replay') or {}
-    estimated = replay_info.get('active_swing_estimated_fraction')
-    if estimated is not None:
-        quality_text += ' Active-swing replay: %.1f%% camera-supported, %.1f%% estimated.' % (
-            100*(1-estimated), 100*estimated)
-    window = meta.get('capture_window') or {}
+        fps = quality.get("effective_saved_fps")
+        fact("Saved video", f"{quality.get('saved_frames')} frames · "
+             f"{'n/a' if fps is None else f'{fps:.1f}'} FPS")
+    window = meta.get("capture_window") or {}
     if window:
-        quality_text += ' Trigger window: %.1f s before + %.1f s after the %s threshold (%g).' % (
-            window['pre_s'], window['post_s'], window['trigger_source'], window['threshold'])
-        if window.get('interrupted_post_roll'):
-            quality_text += ' Stop interrupted this window; the post-roll is incomplete.'
-    return f"""<!doctype html><html><head><meta charset=utf-8>
-<meta name=viewport content="width=device-width,initial-scale=1"><title>Swing {sid}</title>
-<style>{STYLE}</style></head><body><main>
-<a href="/">&larr; all swings</a><h1>Swing {sid}</h1>
-<div class=muted>{html.escape(meta.get('created', ''))} · {html.escape(meta.get('source', ''))} ·
-status {html.escape(str(meta.get('status', '')))} · code {html.escape(str(meta.get('git', '')))}</div>
-<div class=grid>{grid}</div><div class=muted>{cam}</div>
-<div class=card>{replay or img}</div>
-<details><summary>Static render</summary>{img}</details>
-<div class=card><b>Tracking quality</b><p>{html.escape(quality_text)}</p><div class=muted>{html.escape(dtext)}</div>
-<div class=muted>{html.escape(str(m.get('speed_note', '')))}</div></div>
-<div class=card><b>Files</b><div>{files}</div>
-<button onclick="if(confirm('Delete this swing?'))fetch('/api/delete/{sid}',{{method:'POST'}}).then(()=>location='/')">Delete swing</button></div>
+        fact("Trigger window", f"{window['pre_s']:g} s before + {window['post_s']:g} s after")
+    note = m.get("speed_note") or ""
+    warn = "" if reliable else " warn"
+    interrupted = ("<p class='note warn'>Stop interrupted this window; the post-roll is incomplete.</p>"
+                   if window.get("interrupted_post_roll") else "")
+    filelinks = "".join(f'<a href="/files/{sid}/{html.escape(n)}">{html.escape(n)}</a>' for n in files)
+    status = html.escape(str(meta.get("status", "")))
+    return _head(f"Swing {sid} · DC-KFT") + f"""
+<main class=wrap>
+<a class=crumb href="/">{ARROW}All swings</a>
+<h1>Swing {html.escape(meta.get('created', '') or d['id'])}</h1>
+<p class=meta>{html.escape(meta.get('source', ''))} · {status} · code {html.escape(str(meta.get('git', '')))}</p>
+<dl class=readout>{readout}</dl>
+{replay}
+<div class=cols>
+  <section class=panel><h2>Tracking quality</h2><dl class=facts>{''.join(facts) or '<p class=muted>No diagnostics.</p>'}</dl>
+    <p class="note{warn}">{html.escape(note)}</p><p class=note>{html.escape(cam)}</p>{interrupted}</section>
+  <section class="panel report"><h2>Report image</h2>{img}</section>
+</div>
+<section class=panel><h2>Files</h2><div class=files>{filelinks}</div>
+  <div class=actions><button class="btn danger" onclick="if(confirm('Delete this swing and its files?'))fetch('/api/delete/{sid}',{{method:'POST'}}).then(()=>location='/')">Delete swing</button></div></section>
 </main></body></html>"""
 
 
@@ -198,6 +307,14 @@ def make_handler(backend: Backend, restart):
             if p == "/replay.js":
                 with open(os.path.join(os.path.dirname(__file__), 'replay.js')) as f:
                     return self._send(200, f.read(), 'text/javascript; charset=utf-8')
+            if p.startswith("/static/"):
+                root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+                path = os.path.normpath(os.path.join(root, p[len("/static/"):]))
+                if path.startswith(root + os.sep) and os.path.isfile(path):
+                    with open(path, "rb") as f:
+                        return self._send(200, f.read(), STATIC_TYPES.get(
+                            os.path.splitext(path)[1].lower(), "application/octet-stream"))
+                return self._send(404, "Not found", "text/plain")
             if p == "/api/status":
                 return self._json({**backend.status(), "git": git_info()})
             if p == "/api/swings":

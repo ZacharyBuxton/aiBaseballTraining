@@ -103,7 +103,9 @@ class Backend:
                 "config": self.config_path or "(defaults: example bat geometry)",
                 "trigger": self._trigger_text(), "session": self.session,
                 "capture_mode": self.capture_mode, "capture_seconds": self.capture_seconds,
-                "capture_kind": self.capture_kind}
+                "capture_kind": self.capture_kind,
+                "imu": (self.imu_health.snapshot() if getattr(self, 'imu_health', None) is not None
+                        else None)}
 
     def _trigger_text(self) -> str:
         s = self.cfg.swing
@@ -316,7 +318,7 @@ class Backend:
         with open(fusion_path, 'w') as f:
             json.dump(self.cfg.to_dict(), f, indent=2)
         py = sys.executable
-        imu = [py, '-u', '-m', 'dckft.imu.reader', '--no-zmq', '--quiet',
+        imu = [py, '-u', '-m', 'dckft.imu.reader', '--no-zmq',   # not --quiet: rate/parser stats in imu.log
                '--config', fusion_path, '--csv', os.path.join(session, 'imu_session.csv')]
         if self.imu_port:
             imu += ['--port', self.imu_port]
