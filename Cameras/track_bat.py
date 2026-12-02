@@ -73,8 +73,8 @@ def parse_args():
     p.add_argument("--bat-config", help="dckft config JSON: reuse its bat.marker_s_m as band distances")
     p.add_argument("--record-only", action="store_true",
                    help="With --record: only record (no detection/publishing); fastest capture")
-    p.add_argument("--codec", default="h265", choices=sorted(ZedCamera.RECORD_CODECS),
-                   help="SVO codec (use lossless-cpu on an Orin Nano)")
+    p.add_argument("--codec", default=None, choices=sorted(ZedCamera.RECORD_CODECS) + ["auto"],
+                   help="SVO codec (default: camera.record_codec, 'auto' = lossless first)")
     p.add_argument("--depth-source", choices=("stereo", "sdk"), default="stereo")
     p.add_argument("--exposure-us", type=int, help="Manual exposure in microseconds")
     p.add_argument("--analog-gain", type=int, help="Analog gain in mdB")
@@ -90,6 +90,8 @@ def parse_args():
 
 
 def apply_overrides(cfg, args):
+    if getattr(args, "codec", None) is None:
+        args.codec = getattr(cfg.camera, "record_codec", "auto") or "auto"
     if args.exposure_us is not None:
         cfg.camera.exposure_us = args.exposure_us
     if args.analog_gain is not None:
@@ -124,7 +126,7 @@ def record_only(cam, cfg, args) -> int:
         json.dump({"camera": info, "calibration": cam.calibration().to_dict(), "gravity": gravity,
                    "config": cfg.to_dict(), "record": args.record, "codec": args.codec},
                   f, indent=2, default=str)
-    cam.start_recording(args.record, codec=args.codec)
+    args.codec = cam.start_recording(args.record, codec=args.codec) or args.codec
     print(f"Recording {info['resolution'][0]}x{info['resolution'][1]} @ {info['fps']:.0f} fps to "
           f"{args.record} ({args.codec}). Ctrl+C to stop.")
     n, drops0, t_last = 0, cam.dropped_frames(), time.monotonic()
@@ -236,7 +238,7 @@ def main() -> int:
                 print("[WARN] --record is ignored when replaying an SVO")
             else:
                 os.makedirs(os.path.dirname(os.path.abspath(args.record)), exist_ok=True)
-                cam.start_recording(args.record, codec=args.codec)
+                args.codec = cam.start_recording(args.record, codec=args.codec) or args.codec
                 print(f"Recording to {args.record} ({args.codec})")
 
         det_left = ColorMarkerDetector(cfg.markers)

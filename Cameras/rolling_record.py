@@ -14,7 +14,7 @@ def atomic_json(path, value):
     os.replace(str(tmp), str(path))
 
 
-def record_segments(cam, cfg, output, codec='h265', segment_s=8.):
+def record_segments(cam, cfg, output, codec='auto', segment_s=8.):
     """No marker detection here. A seal request closes the completed swing's part.
 
     Parts also rotate every eight seconds. Their boundaries may lose frames during
@@ -46,7 +46,7 @@ def record_segments(cam, cfg, output, codec='h265', segment_s=8.):
         nonlocal index, path, frame_file, writer, part_first, part_last, part_frames
         index += 1
         path = folder/('camera_%06d.svo2' % index)
-        cam.start_recording(str(path), codec=codec)
+        metadata['codec'] = cam.start_recording(str(path), codec=metadata['codec']) or metadata['codec']
         atomic_json(str(path)+'.meta.json', metadata)
         frame_file = path.with_suffix('.frames.csv').open('w', newline='')
         writer = csv.writer(frame_file)

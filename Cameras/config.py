@@ -70,6 +70,10 @@ class CameraConfig:
     depth_max_m: float = 10.0
     serial_number: Optional[int] = None     # pick a specific camera if several are attached
     sdk_verbose: int = 0
+    # SVO codec for record-first capture. Lossy H.265 smears the neon pink at swing speed, which is
+    # why the live preview tracked better than the recorded clips. "auto" tries lossless codecs first:
+    # h265-lossless (hardware encoder) -> lossless-cpu (Orin Nano: no hardware encoder) -> h265.
+    record_codec: str = "auto"
 
 
 @dataclass

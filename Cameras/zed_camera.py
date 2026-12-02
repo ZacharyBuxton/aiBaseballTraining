@@ -207,11 +207,24 @@ class ZedCamera:
         "lossless-cpu": "LOSSLESS",      # CPU PNG/ZSTD, ~42% of raw size, no encoder needed
     }
 
-    def start_recording(self, path: str, codec: str = "h265") -> None:
+    AUTO_CODECS = ("h265-lossless", "lossless-cpu", "h265")
+
+    def start_recording(self, path: str, codec: str = "auto") -> str:
         """
         Record to an .svo2 file. The Orin Nano has no hardware video encoder, so
         use codec="lossless-cpu" there and watch the dropped-frame count.
         """
+        if codec == "auto":                 # lossless first: lossy video degrades pink detection
+            errors = []
+            for c in self.AUTO_CODECS:
+                try:
+                    used = self.start_recording(path, c)
+                    if errors:
+                        print(f"[camera] recording with {used} ({'; '.join(errors)})", flush=True)
+                    return used
+                except CameraError as e:
+                    errors.append(f"{c} unavailable")
+            raise CameraError(f"Could not start recording to {path} with any codec")
         mode = getattr(sl.SVO_COMPRESSION_MODE, self.RECORD_CODECS[codec])
         err = self.cam.enable_recording(sl.RecordingParameters(path, mode))
         if not _ok(err):
@@ -219,6 +232,8 @@ class ZedCamera:
                     " If this board has no hardware encoder (Orin Nano), use codec 'lossless-cpu'.")
             raise CameraError(f"Could not start recording to {path}: {err}.{hint}")
         self.recording = True
+        self.codec = codec
+        return codec
 
     def stop_recording(self) -> None:
         self.cam.disable_recording()
