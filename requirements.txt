@@ -1,4 +1,4 @@
-# DC-KFT (Kinematic Fusion Tracker) — Python dependencies
+# AI Baseball Training (Kinematic Fusion Tracker) — Python dependencies
 #
 # Each subsystem folder (Cameras/, IMU/, Data Processing/, Rendering/) has a legacy/ subfolder
 # holding pre-pivot scripts that target hardware (Azure Kinect, a specific Windows-only IMU
@@ -6,11 +6,11 @@
 
 # ---- Core (used by both new subsystem code and legacy/ scripts) ----
 numpy>=1.26
-scipy>=1.11                # >=1.10 needed for make_smoothing_spline (dckft.trajectory)
+scipy>=1.11                # >=1.10 needed for make_smoothing_spline (aibaseball.trajectory)
 pyzmq>=25.1
-pandas>=2.0                # CSV loading (dckft.data, Data Processing/fuse_imu_camera_data.py)
+pandas>=2.0                # CSV loading (aibaseball.data, Data Processing/fuse_imu_camera_data.py)
 
-# ---- Rendering (dckft.render) ----
+# ---- Rendering (aibaseball.render) ----
 matplotlib>=3.7            # 3D swing replay window; ffmpeg (apt) optional for --mp4
 
 # ---- Optical / computer vision ----
@@ -24,7 +24,7 @@ scikit-learn>=1.4          # IMU/legacy uses sklearn.linear_model.LinearRegressi
 # ---- Camera SDK ----
 # pyzed (ZED SDK Python API) is NOT on PyPI: install it from the ZED SDK
 # (python /usr/local/zed/get_python_api.py) -- see Cameras/README.md. Only Cameras/ needs it;
-# dckft and the tests run without it.
+# aibaseball and the tests run without it.
 
 # ---- Legacy-only (previous group's Azure Kinect pipeline) ----
 # pykinect-azure          # Cameras/legacy/Device_Tracking_2_16.py — requires the Azure Kinect

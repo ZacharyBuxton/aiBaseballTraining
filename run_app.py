@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""DC-KFT swing recorder app -- one button to record, a list of swings, a render for each.
+"""AI Baseball Training swing recorder app -- one button to record, a list of swings, a render for each.
 
 On the Orin:
     python3 run_app.py                                    # then open http://<orin-ip>:8000
@@ -33,11 +33,11 @@ def main(argv=None) -> int:
     ap.add_argument("--host", default="0.0.0.0", help="0.0.0.0 = reachable from other devices")
     ap.add_argument("--port", help="IMU receiver serial port (default: auto-detect)")
     ap.add_argument("--cam-config", help="Cameras/ JSON config (pink hue, exposure)")
-    ap.add_argument("--config", help="dckft config (default: run_schema_config.json if present)")
+    ap.add_argument("--config", help="aibaseball config (default: run_schema_config.json if present)")
     ap.add_argument("--no-pull", action="store_true", help="don't git pull on start")
     a = ap.parse_args(argv)
 
-    if not a.no_pull and os.environ.get("DCKFT_APP_PULLED") != "1":
+    if not a.no_pull and os.environ.get("AIBASEBALL_APP_PULLED") != "1":
         # Pull before any project module is imported, so the new code is what runs (no restart)
         import subprocess
         print("Checking GitHub for updates ...")

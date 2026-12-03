@@ -40,7 +40,7 @@ def write_json(path, value):
 
 def choose_python(override, probe, label):
     candidates = [override] if override else [
-        sys.executable, str(ROOT / ".venv-dckft/bin/python"),
+        sys.executable, str(ROOT / ".venv-aibaseball/bin/python"),
         str(ROOT / ".venv/bin/python"), "python3", "python"]
     errors = []
     for candidate in dict.fromkeys(candidates):
@@ -88,11 +88,11 @@ def validate_geometry(config):
 def get_config(args, fusion_python):
     if args.config.exists():
         config = python_json(fusion_python,
-            "import json,sys; from dckft.config import load_config; "
+            "import json,sys; from aibaseball.config import load_config; "
             "print(json.dumps(load_config(sys.argv[1]).to_dict()))", args.config)
     else:
         config = python_json(fusion_python,
-            "import json; from dckft.config import FusionConfig; "
+            "import json; from aibaseball.config import FusionConfig; "
             "print(json.dumps(FusionConfig().to_dict()))")
         if args.example_geometry:
             print("EXAMPLE GEOMETRY: metrics are experimental, not calibrated bat measurements.")
@@ -178,7 +178,7 @@ def imu_count(path):
 def capture(session, args, camera_python, imu_python, config):
     workers = []
     try:
-        imu = Worker("imu", [imu_python, "-u", "-m", "dckft.imu.reader",
+        imu = Worker("imu", [imu_python, "-u", "-m", "aibaseball.imu.reader",
             "--port", args.port, "--config", str(session / "fusion_config.json"),
             "--no-zmq", "--csv", str(session / "imu.csv")], session)
         workers.append(imu)
@@ -323,9 +323,9 @@ def main(argv=None):
         camera_python = choose_python(args.camera_python,
             "import pyzed.sl, cv2, numpy; import sys; sys.path.insert(0,'Cameras'); import zed_camera", "camera")
         imu_python = choose_python(args.imu_python,
-            "import serial; import dckft.imu.reader", "imu")
+            "import serial; import aibaseball.imu.reader", "imu")
         fusion_python = choose_python(args.fusion_python,
-            "import dckft.run; import dckft.render; from scipy.interpolate import make_smoothing_spline", "fusion")
+            "import aibaseball.run; import aibaseball.render; from scipy.interpolate import make_smoothing_spline", "fusion")
         if args.mp4 and not shutil.which("ffmpeg"):
             raise RuntimeError("MP4 needs ffmpeg. Install it or omit --mp4; PNG/replay remain available.")
         if not args.no_show and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
@@ -347,7 +347,7 @@ def main(argv=None):
             config = get_config(args, fusion_python)
             if not args.port:
                 args.port = python_json(imu_python,
-                    "import json; from dckft.imu.reader import autodetect_port; print(json.dumps(autodetect_port()))")
+                    "import json; from aibaseball.imu.reader import autodetect_port; print(json.dumps(autodetect_port()))")
             if not args.port:
                 raise RuntimeError("No receiver detected. Connect USB and use --port /dev/ttyACM0 if needed.")
             args.session_root.mkdir(parents=True, exist_ok=True)
@@ -384,7 +384,7 @@ def main(argv=None):
         # summarize expects both raw IMU and analysis files together; read via an explicit argument.
         shutil.copy2(session / "imu.csv", attempt / "imu.csv")
         summarize(attempt)
-        command = [fusion_python, "-u", "-m", "dckft.run", "--config", str(attempt / "fusion_config.json"),
+        command = [fusion_python, "-u", "-m", "aibaseball.run", "--config", str(attempt / "fusion_config.json"),
             "process", "--cam", str(attempt / "camera.jsonl"), "--imu", str(attempt / "imu.csv"),
             "--all", "--out", str(attempt / "out")]
         if args.no_show:

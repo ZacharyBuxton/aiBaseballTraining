@@ -1,4 +1,4 @@
-# DC-KFT — Kinematic Fusion Tracker
+# AI Baseball Training — Kinematic Fusion Tracker
 
 AI Baseball Training capstone (ECE, Villanova University, 2026). A portable motion-capture system that fuses a
 120 fps stereo camera tracking the bat with a wrist-worn IMU (900 MHz radio link). It shows a 3D replay of the
@@ -15,10 +15,10 @@ swing, a few headline metrics, and coaching notes within seconds of the swing.
 
 ```
 ZED X (SVGA@120) ──> Cameras/track_bat.py ──ZMQ :5557──┐
-  neon pink tape bands along the bat                   │      dckft.run live / process
+  neon pink tape bands along the bat                   │      aibaseball.run live / process
                                                        ├──>   sync → self-calibration → quaternion MEKF
 Wrist IMU (ICM45686 + ADXL375) ─900 MHz─> USB ──>      │      → trajectory → swing metrics → coaching
-  dckft.imu.reader ──────────────────────ZMQ :5558─────┘      → 3D replay window + saved results
+  aibaseball.imu.reader ──────────────────────ZMQ :5558─────┘      → 3D replay window + saved results
 ```
 
 1. **Camera.** All tape is **neon pink**, which tracked best under cage lighting.
@@ -26,7 +26,7 @@ Wrist IMU (ICM45686 + ADXL375) ─900 MHz─> USB ──>      │      → traj
    - Since the bands are all one color, it names them `pink_1` (nearest the knob) … `pink_3` by their order along the bat.
    - From these it gets the bat line (knob position and bat axis) at 120 Hz.
    - A single long pink stripe is also supported.
-2. **IMU.** `dckft.imu.reader` decodes the 30-byte radio frames at 400 Hz. Each sample is stamped
+2. **IMU.** `aibaseball.imu.reader` decodes the 30-byte radio frames at 400 Hz. Each sample is stamped
    with the Jetson clock, the same clock the camera uses.
 3. **Sync.** Cross-correlation gives a coarse offset. It is then refined jointly with the calibration,
    to within about 1 ms of the radio latency.
@@ -54,7 +54,7 @@ Wrist IMU (ICM45686 + ADXL375) ─900 MHz─> USB ──>      │      → traj
    contact, swing plane, and wrist rate. Coaching is rule-based for now; the LLM coach (OpenRouter)
    plugs in later.
 
-## Results on simulated swings (`python -m dckft.run validate --n 20`)
+## Results on simulated swings (`python -m aibaseball.run validate --n 20`)
 
 | Metric | Mean abs. error | 95th pct |
 |---|---|---|
@@ -79,7 +79,7 @@ render took ~1.8 s. Real-rig numbers still need to be measured (see `docs/FINAL_
 ## Always-on capture (Nov 2026)
 
 `python3 run_stream.py` streams the camera and the IMU continuously. The IMU's acceleration triggers each swing
-(tune it with `python3 -m dckft.trigger_tune`), and holding the finish still marks the end of the swing.
+(tune it with `python3 -m aibaseball.trigger_tune`), and holding the finish still marks the end of the swing.
 
 Attack angle and vertical bat angle are the headline outputs, using Blast Motion's definitions. Each is reported from
 the fusion and from the camera alone, with a camera quaternion built from the pink centroids. Setup and details are in
@@ -111,7 +111,7 @@ python -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
 
 # No hardware: simulate a swing and open the 3D replay
-python -m dckft.run simulate --out sessions/sim
+python -m aibaseball.run simulate --out sessions/sim
 
 # Run the tests (no hardware needed)
 python -m pytest -q tests
@@ -120,30 +120,30 @@ python -m pytest -q tests
 On the rig, follow **[docs/RUNBOOK.md](docs/RUNBOOK.md)**. For accurate data, record first and process after:
 
 ```bash
-python -m dckft.run capture --port /dev/ttyUSB0      # records camera (no detection) + IMU; Ctrl+C to stop
+python -m aibaseball.run capture --port /dev/ttyUSB0      # records camera (no detection) + IMU; Ctrl+C to stop
                                                      # then detects markers in every frame and fuses every swing
 ```
 
-`python -m dckft.run live` gives instant feedback instead, at the risk of dropped frames.
+`python -m aibaseball.run live` gives instant feedback instead, at the risk of dropped frames.
 
 ## Repository layout
 
 ```
 run_app.py         Swing recorder web app (start here on the Orin)
 app/               Web app backend + pages (stdlib only)
-dckft/             Fusion engine, IMU reader, metrics, render, simulator (new; see dckft/README.md)
+aibaseball/             Fusion engine, IMU reader, metrics, render, simulator (new; see aibaseball/README.md)
 Cameras/           ZED X capture + bat-marker tracker (publishes to the fusion engine)
 IMU/               IMU subsystem notes, sample capture, legacy Windows reader
-Data Processing/   Earlier fusion prototypes + previous team's code (superseded by dckft/)
-Rendering/         Rendering subsystem notes (code lives in dckft/render.py)
+Data Processing/   Earlier fusion prototypes + previous team's code (superseded by aibaseball/)
+Rendering/         Rendering subsystem notes (code lives in aibaseball/render.py)
 docs/              Runbook, final plan, background, proposal, previous team's report
 tests/             pytest suite (cameras + fusion), runs in CI on every push
 ```
 
 ## Configuration you must set before the final demo
 
-Run `python -m dckft.run dump-config > dckft_config.json`, edit the values below, then pass
-`--config dckft_config.json`.
+Run `python -m aibaseball.run dump-config > aibaseball_config.json`, edit the values below, then pass
+`--config aibaseball_config.json`.
 
 - `bat.marker_s_m`: measured distance (m) of each pink band's centre from the knob end: `pink_1` (nearest the
   knob), `pink_2`, `pink_3`. Space them **unequally** (e.g. 20 / 40 / 70 cm). For a single stripe, use
@@ -151,7 +151,7 @@ Run `python -m dckft.run dump-config > dckft_config.json`, edit the values below
 - `bat.length_m`, `bat.sweet_spot_s_m`, `bat.imu_s_m`: bat length, sweet-spot position, and the
   wrist IMU's position along the handle.
 - The pink hue in the `Cameras/` config, tuned under cage lighting (see `Cameras/README.md`). Pass the same
-  `dckft_config.json` to the camera with `--bat-config`, so it can use the band spacing to name the bands.
+  `aibaseball_config.json` to the camera with `--bat-config`, so it can use the band spacing to name the bands.
 
 ## Docs
 
