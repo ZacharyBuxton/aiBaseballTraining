@@ -132,3 +132,17 @@ def test_static_assets_and_pages_are_served(tmp_path, monkeypatch):
         assert "Peak barrel speed" in page and "Dry swing" in page and "Sweet spot at contact" not in page
     finally:
         httpd.shutdown()
+
+
+def test_follow_through_noise_is_cut_from_the_display():
+    from dckft.replay_fill import camera_guided_replay, display_end
+    from dckft.trajectory import Trajectory
+    t = np.arange(0, 1.0, .0025)
+    p = np.column_stack([t, 0 * t, 0 * t])
+    tr = Trajectory(t, p, np.tile([1., 0, 0], (len(t), 1)), np.tile([0, 1., 0], (len(t), 1)),
+                    np.zeros((len(t), 3)), np.ones(len(t), bool))
+    tc = np.arange(0, .6, 1 / 120)                       # camera loses the bat at 0.6 s (follow-through)
+    rp = camera_guided_replay(tr, tc, np.column_stack([tc, 0 * tc, 0 * tc]), np.tile([0, 1., 0], (len(tc), 1)))
+    end = display_end(rp, t_ref=.4, t_end=.95, sweet_s=.6)
+    assert .59 <= end <= .65
+    assert display_end(rp, t_ref=.1, t_end=.95, sweet_s=.6) == pytest.approx(.4)   # capped 0.3 s after contact
