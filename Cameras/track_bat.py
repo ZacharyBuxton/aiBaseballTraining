@@ -82,6 +82,7 @@ def parse_args():
     p.add_argument("--no-zmq", action="store_true", help="Don't open the ZMQ socket")
     p.add_argument("--jsonl", help="Append every payload to this JSONL file")
     p.add_argument("--frame-log", help="CSV of every processed image timestamp, including detection failures")
+    p.add_argument("--video", help="Write the left image with tracking drawn on it (MP4) for the web app")
     p.add_argument("--camera-id", help="camera_id field in payloads")
     p.add_argument("--max-frames", type=int, default=0, help="Stop after N frames (0 = no limit)")
     p.add_argument("--preview", action="store_true", help="Show annotated left/right images")
@@ -250,6 +251,11 @@ def main() -> int:
             print(f"Markers: {cfg.markers.layout} of {cfg.markers.color_id} -> {', '.join(labels)}"
                   + ("" if cfg.markers.band_s_m else "  (no band_s_m: labels from tracking + gravity)"))
         period_s = 1.0 / max(1.0, info["fps"])
+        video = None
+        if args.video:
+            from swing_video import SwingVideo, annotate
+            video = SwingVideo(args.video, fps_out=30.0)
+        video_t0 = None
         proc_ms = deque(maxlen=240)
         ts_hist = deque(maxlen=240)
         drops_start = cam.dropped_frames()
@@ -273,6 +279,10 @@ def main() -> int:
 
             for m in points:
                 hits[m] += 1
+            if video is not None:
+                if video_t0 is None:
+                    video_t0 = frame.ts_ns
+                video.write(annotate(frame.left, points, (frame.ts_ns - video_t0) * 1e-9))
 
             if len(points) >= cfg.output.min_points_to_publish:
                 payload = build_frame_payload(cfg.output.camera_id, frame.frame_id, frame.ts_ns, points,
@@ -324,6 +334,13 @@ def main() -> int:
         pass
     finally:
         cam.close()
+        if 'video' in locals() and video is not None:
+            try:
+                saved = video.close()
+                if saved:
+                    print(f"Saved swing video {saved} ({video.frames} frames)")
+            except Exception as e:                     # never lose the detection results over video
+                print(f"[WARN] swing video not saved: {e}")
         if publisher:
             publisher.close()
         if jsonl:
