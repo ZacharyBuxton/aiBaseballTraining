@@ -61,13 +61,15 @@ def smooth_positions(t_cam, xyz, t_out, lam=None):
 
 
 def kalman_knob(t_imu, acc_world, t_cam, knob_cam, meas_std_m=0.006, acc_std=25.0,
-                p0_std=0.05, acc_valid=None, invalid_acc_std=400.0, meas_n=None):
+                p0_std=0.05, acc_valid=None, invalid_acc_std=400.0, meas_n=None, max_dead_s=0.25):
     """
     Accel-aided knob track: constant-velocity model driven by the wrist IMU's world-frame
     linear acceleration (R(q) f + g), corrected by the camera knob at 120 Hz, then an RTS
     smoother pass. The IMU bridges blur/occlusion gaps; acc_std absorbs the wrist-to-knob
     lever-arm difference. Samples with acc_valid False (impact ringing, accelerometer
     saturation) are not used as input -- the filter coasts on the camera instead.
+    IMU acceleration is only integrated within max_dead_s of a camera fix: double-integrated
+    accelerometer error grows with t^2, so far from the camera it would drift metres.
     Returns (pos, vel) at t_imu.
     """
     if acc_valid is None:
@@ -78,6 +80,9 @@ def kalman_knob(t_imu, acc_world, t_cam, knob_cam, meas_std_m=0.006, acc_std=25.
     if len(tc) < 3:
         raise ValueError("Not enough knob fixes for the trajectory")
     # measurement index per IMU step: nearest IMU sample at/after each camera time
+    j = np.clip(np.searchsorted(tc, t_imu), 1, len(tc) - 1)
+    near_cam = np.minimum(abs(t_imu - tc[j - 1]), abs(t_imu - tc[j])) <= max_dead_s
+    acc_valid = np.asarray(acc_valid, bool) & near_cam
     meas = {}
     nn = np.ones(len(t_cam)) if meas_n is None else np.asarray(meas_n, float)
     nn = nn[ok]
@@ -92,10 +97,13 @@ def kalman_knob(t_imu, acc_world, t_cam, knob_cam, meas_std_m=0.006, acc_std=25.
     H = np.hstack([np.eye(3), np.zeros((3, 3))])
     Rm = np.eye(3) * meas_std_m ** 2
     I3 = np.eye(3)
+    rejected = 0
     for k in range(N):
         if k > 0:
             dt = t_imu[k] - t_imu[k - 1]
             F = np.eye(6); F[:3, 3:] = I3 * dt
+            if not (near_cam[k] or near_cam[k - 1]):
+                F[3:, 3:] = I3 * np.exp(-dt / 0.05)     # far from the camera: hold, don't fly off
             good = acc_valid[k] and acc_valid[k - 1]
             a = 0.5 * (acc_world[k] + acc_world[k - 1]) if good else np.zeros(3)
             xk = F @ xk + np.concatenate([0.5 * a * dt * dt, a * dt])
@@ -108,9 +116,20 @@ def kalman_knob(t_imu, acc_world, t_cam, knob_cam, meas_std_m=0.006, acc_std=25.
             y = z - H @ xk
             S = H @ Pk @ H.T + Rm / n_obs
             K = Pk @ H.T @ np.linalg.inv(S)
-            if y @ np.linalg.solve(S, y) < 50.0:
+            if y @ np.linalg.solve(S, y) < 50.0 or rejected >= 3:
+                if rejected >= 3:
+                    # the filter disagreed with the camera 3 times running: the IMU-driven
+                    # prediction has run away, so snap back onto the camera (never diverge)
+                    Pk = Pk.copy()
+                    Pk[:3, :3] = np.eye(3) * max(meas_std_m, 0.02) ** 2 * 100
+                    Pk[3:, 3:] += np.eye(3) * 4.0
+                    S = H @ Pk @ H.T + Rm / n_obs
+                    K = Pk @ H.T @ np.linalg.inv(S)
                 xk = xk + K @ y
                 Pk = (np.eye(6) - K @ H) @ Pk
+                rejected = 0
+            else:
+                rejected += 1
         xf[k], Pf[k] = xk, Pk
     xs = xf.copy()
     for k in range(N - 2, -1, -1):

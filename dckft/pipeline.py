@@ -25,7 +25,7 @@ from .ekf import EkfResult, run_ekf
 from .cam_orientation import CamOrientation, camera_angles, camera_orientation, compare_with_imu
 from .markers import MarkerFill, fill_markers, write_outputs as write_marker_outputs
 from .metrics import BLAST_REFERENCE, SwingMetrics, compute_metrics
-from .quality import clean_camera, optical_support
+from .quality import clean_camera, fix_band_reversals, lowpass_bat_line, lowpass_signal, optical_support
 from .replay_fill import ReplayFill, camera_guided_replay, display_end
 from .swing import Swing, detect_swings, detect_swings_imu
 from .sync import axis_rate, estimate_offset
@@ -75,6 +75,7 @@ class SwingResult:
     camera_rejected: int = 0
     replay: Optional[ReplayFill] = None
     imu_gaps: int = 0
+    band_flips: int = 0
 
     def diagnostics(self) -> dict:
         e = self.ekf
@@ -85,6 +86,7 @@ class SwingResult:
             "camera_coverage": round(self.camera_coverage, 3),
             "camera_frames_rejected": self.camera_rejected,
             "imu_gaps_over_10ms": self.imu_gaps,
+            "camera_band_flips_fixed": self.band_flips,
             "replay": ({
                 "estimated_samples": int(self.replay.estimated.sum()),
                 "total_samples": len(self.replay.traj.t),
@@ -247,9 +249,12 @@ def process_swing(cam: CameraData, imu: ImuData, cfg: FusionConfig = FusionConfi
     t_start = time.perf_counter()
 
     cam, rejected = clean_camera(cam, cfg.bat.marker_s_m)
-    knob_c, axis_c, count = bat_line_from_markers(cam, cfg.bat)
     g = cam.gravity_cam if cam.gravity_cam is not None else np.asarray(cfg.gravity_cam, float)
     up = -np.asarray(g, float) / np.linalg.norm(g)
+    # near-equal band gaps let the knob end flip mid-swing; then smooth tremor/stereo jitter
+    cam, band_flips = fix_band_reversals(cam, cfg.bat.marker_s_m, up)
+    knob_c, axis_c, count = bat_line_from_markers(cam, cfg.bat)
+    knob_c, axis_c = lowpass_bat_line(cam.t, knob_c, axis_c, cfg.camera_lowpass_hz)
     tm["bat_line"] = (time.perf_counter() - t_start) * 1e3
 
     swings = detect_swings_imu(imu, cfg)
@@ -269,7 +274,7 @@ def process_swing(cam: CameraData, imu: ImuData, cfg: FusionConfig = FusionConfi
     t1 = time.perf_counter()
     offset, corr = cfg.sync.fixed_offset_s, 0.0
     if cfg.sync.use_xcorr:
-        imu_rate = np.linalg.norm(imu.gyro, axis=1)
+        imu_rate = lowpass_signal(imu.t, np.linalg.norm(imu.gyro, axis=1), cfg.camera_lowpass_hz)
         if imu.has_host_clock:
             sync_camera = (cam.t >= sw.t_onset - .3 - cfg.sync.max_offset_s) & (cam.t <= sw.t_end)
             cam_rate = axis_rate(cam.t[sync_camera], axis_c[sync_camera])
@@ -341,6 +346,11 @@ def process_swing(cam: CameraData, imu: ImuData, cfg: FusionConfig = FusionConfi
         w = ekf.omega_world
         alpha = np.gradient(w, ekf.t, axis=0)
         acc_world = acc_world - np.cross(alpha, r_arm) - np.cross(w, np.cross(w, r_arm))
+        # Leftover gravity / bias: in the still stance the true acceleration is ~0, so whatever
+        # remains is calibration error. Removing it stops the double integration drifting.
+        still = (np.linalg.norm(win_imu.gyro, axis=1) < 1.0) & (win_imu.t < sw.t_onset) & acc_valid
+        if still.sum() > 50:
+            acc_world = acc_world - np.median(acc_world[still], axis=0)
         if sw.t_contact is not None:      # impact ringing: don't integrate it
             acc_valid &= ~((win_imu.t >= sw.t_contact - 0.005) & (win_imu.t <= sw.t_contact + 0.05))
     traj = build_trajectory(ekf.t, ekf.axis, ekf.omega_world, t_cam, knob_w,
@@ -387,7 +397,7 @@ def process_swing(cam: CameraData, imu: ImuData, cfg: FusionConfig = FusionConfi
                       timings_ms=tm, cam_t=t_cam, cam_knob=knob_w, cam_axis=axis_w,
                       markers=marker_fill, camera_rejected=rejected,
                       cam_orient=cam_orient, cam_vs_imu=cam_vs_imu, replay=replay,
-                      imu_gaps=int(imu_gap.sum()))
+                      imu_gaps=int(imu_gap.sum()), band_flips=band_flips)
     if verbose:
         print(json.dumps(res.diagnostics(), indent=2))
     return res

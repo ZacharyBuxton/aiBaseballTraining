@@ -178,17 +178,14 @@ def camera_guided_replay(traj, t_camera, knob_camera, axis_camera,
 def smooth_display(t, pos, axis, window_s=.025):
     """Short centred moving average on each finite run, for display only.
 
-    Keeps the bat from flipping end-for-end between frames (sign continuity), so the drawn bat
-    follows the path smoothly instead of jittering. Metrics never use these poses.
+    End-for-end band flips are fixed upstream (quality.fix_band_reversals relabels the bands, so
+    the knob moves with the axis); this only smooths. Metrics never use these poses.
     """
     pos, axis = pos.copy(), axis.copy()
     ok = np.isfinite(pos).all(axis=1) & np.isfinite(axis).all(axis=1)
     n = max(1, int(round(window_s / max(float(np.median(np.diff(t))), 1e-6))))
     edges = np.flatnonzero(np.diff(np.r_[0, ok.astype(int), 0]))
     for a, b in zip(edges[::2], edges[1::2]):
-        for i in range(a + 1, b):                       # no 180 degree flips inside a run
-            if axis[i] @ axis[i - 1] < 0:
-                axis[i] = -axis[i]
         h = n // 2                                      # centred half-width; shrinks at run ends
         if b - a <= 2 or h < 1:
             continue
@@ -202,7 +199,7 @@ def smooth_display(t, pos, axis, window_s=.025):
     return pos, axis
 
 
-def display_end(rp, t_ref, t_end, sweet_s, max_gap_s=.04, max_after_s=.3, max_speed=70.0):
+def display_end(rp, t_ref, t_end, sweet_s, max_gap_s=.12, max_after_s=.3, max_speed=70.0):
     """Where the shown swing should stop: the follow-through after contact is where tracking
     usually falls apart (bat behind the body, bands swapped), so stop at the first sign of it.
 

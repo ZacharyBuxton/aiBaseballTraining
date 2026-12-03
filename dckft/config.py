@@ -122,7 +122,7 @@ class SwingConfig:
     reacquire_guard_s: float = 0.04    # exclude both edges of a long gap from speed metrics
     # Speed is only reported when the fusion itself checks out (not just optical coverage)
     min_sync_corr: float = 0.5         # camera/IMU motion match after time alignment
-    max_calib_rms_deg: float = 5.0     # IMU-predicted vs camera bat axis disagreement
+    max_calib_rms_deg: float = 15.0    # IMU vs camera bat axis RMS; a wrist IMU hinges ~10 deg vs the bat
     max_marker_residual_mm: float = 30.0   # fused bands vs camera bands (median over bands)
 
 
@@ -149,6 +149,9 @@ class FusionConfig:
     # "spline" = camera-only smoothing spline with smoothing weight knob_spline_lam.
     knob_track: str = "kalman"
     knob_spline_lam: Optional[float] = 3e-7
+    # Zero-phase low-pass on the camera band tracks (hand tremor, stereo jitter) and on the
+    # IMU rate used for time alignment. 15 Hz keeps the swing (a few Hz) and removes jitter.
+    camera_lowpass_hz: float = 15.0
     # Wrist-flex complementary correction smoothing (0/None disables; larger = smoother).
     flex_lam: Optional[float] = 2e-6
     camera_zmq: str = "tcp://127.0.0.1:5557"
