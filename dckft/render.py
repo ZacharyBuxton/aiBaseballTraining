@@ -91,42 +91,52 @@ def render_swing(result, bat: BatConfig, rcfg: RenderConfig = RenderConfig(),
     fig = plt.figure(figsize=(11, 7))
     if fig.canvas.manager and hasattr(fig.canvas.manager, "set_window_title"):
         fig.canvas.manager.set_window_title(title)
-    ax = fig.add_axes([.02, .28, .64, .65], projection="3d")
-    axs = fig.add_axes([.69, .36, .28, .42])
+    from matplotlib.ticker import MaxNLocator
+    ax = fig.add_axes([.02, .24, .6, .64], projection="3d")
+    axs = fig.add_axes([.69, .36, .28, .44])
     ax.plot(*cam_path[first:last + 1].T, color="deeppink", lw=2)
     if np.isfinite(est_path[first:last + 1]).any():
         ax.plot(*est_path[first:last + 1].T, color="deeppink", lw=1.6, ls=(0, (3, 2)), alpha=.55,
                 label="dashed = IMU-filled between camera frames")
-        ax.legend(loc="lower left", fontsize=8, frameon=False)
+        fig.text(.07, .175, "- - -  dashed = IMU-filled between camera frames", fontsize=8.5, color="0.4")
     sel = visible[first:last + 1]
     points = np.vstack([knob[first:last + 1][sel], tip[first:last + 1][sel]])
     if not len(points):
         points = np.zeros((2, 3))
     _set_equal(ax, points)
-    ax.set_xlabel("x (m)"); ax.set_ylabel("y (m)"); ax.set_zlabel("up (m)")
+    for a in (ax.xaxis, ax.yaxis, ax.zaxis):          # few, small ticks: no overlapping labels
+        a.set_major_locator(MaxNLocator(4))
+        a.pane.set_facecolor((1, 1, 1, 0)); a.pane.set_edgecolor("0.85")
+        a._axinfo["grid"]["color"] = (0, 0, 0, .08)
+    ax.tick_params(labelsize=7.5, pad=1)
+    ax.set_xlabel("x (m)", fontsize=9, labelpad=6); ax.set_ylabel("y (m)", fontsize=9, labelpad=6)
+    ax.set_zlabel("up (m)", fontsize=9, labelpad=4)
     ax.view_init(elev=18, azim=-60)
     line, = ax.plot([], [], [], color="0.2", lw=5)
     dots, = ax.plot([], [], [], "o", color="deeppink", ms=6)
     status = ax.text2D(.03, .95, "", transform=ax.transAxes, fontsize=11)
     sf = (t >= sw.t_onset - .10) & (t <= sw.t_end)
     axs.plot(trel_s[sf], shown_speed[sf], color="deeppink", lw=2)
-    axs.set_xlabel("Time from swing start (s)"); axs.set_ylabel("Estimated barrel speed (mph)")
+    axs.set_xlabel("Time from swing start (s)", fontsize=9); axs.set_ylabel("Estimated barrel speed (mph)", fontsize=9)
+    axs.tick_params(labelsize=8)
+    for side in ("top", "right"):
+        axs.spines[side].set_visible(False)
     axs.set_xlim(trel[first], trel[last]); axs.grid(alpha=.25)
     cursor = axs.axvline(0, color="0.3")
     speed_label = "Estimated speed at impact" if m.contact_detected else "Estimated peak barrel speed"
     headline = (speed_label + ": %.1f mph" % (m.bat_speed_mph if m.contact_detected else m.peak_bat_speed_mph)
                 if m.speed_reliable else "Barrel speed: unavailable (tracking quality)")
-    fig.suptitle(headline, fontsize=15, weight="bold")
+    fig.suptitle(headline, fontsize=15, weight="bold", y=.975)
     # The two angles the advisor wants (Blast definitions), one line under the headline
     deg = lambda v: "%+.1f\u00b0" % v if np.isfinite(v) else "unavailable"
-    fig.text(.5, .925, "Attack angle %s     Vertical bat angle %s"
+    fig.text(.5, .918, "Attack angle %s     Vertical bat angle %s"
              % (deg(m.attack_angle_deg), deg(m.vertical_bat_angle_deg)),
              ha="center", fontsize=13, color="0.15")
     import textwrap
     footer = ("Dry swing: no impact measured. " if not m.contact_detected else "Impact detected. ")
     footer += "Replay ends with the swing; gaps are hidden. Calibration RMS: %.1f deg. " % result.calib.rms_axis_deg
     footer += m.speed_note
-    fig.text(.07, .20, textwrap.fill(footer, 120), fontsize=9, color="0.35", va="top")
+    fig.text(.07, .14, textwrap.fill(footer, 135), fontsize=8.5, color="0.35", va="top", linespacing=1.5)
     spd_at = lambda tt: float(np.interp(tt, t, np.where(np.isfinite(shown_speed), shown_speed, np.nan)))
 
     def draw(k):
@@ -150,7 +160,10 @@ def render_swing(result, bat: BatConfig, rcfg: RenderConfig = RenderConfig(),
     if out_dir:
         os.makedirs(out_dir, exist_ok=True)
         if rcfg.save_png:
-            fig.savefig(os.path.join(out_dir, "swing.png"), dpi=110)
+            msg = status.get_text()
+            status.set_text("")                         # the moving readout is for the live window only
+            fig.savefig(os.path.join(out_dir, "swing.png"), dpi=130)
+            status.set_text(msg)
         if rcfg.save_mp4:
             dt = float(np.median(np.diff(tp)))
             frames = np.unique(np.r_[np.arange(first, last, max(1, int(round(dt ** -1 * rcfg.playback_speed / 30)))), last])
