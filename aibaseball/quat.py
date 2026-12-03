@@ -165,9 +165,13 @@ def hemisphere_continuous(q: np.ndarray) -> np.ndarray:
     """q and -q are the same rotation; flip signs so consecutive quaternions agree (dot > 0).
     Without this, interpolating/differentiating a quaternion series jumps by 360 degrees."""
     q = np.array(q, float, copy=True)
-    for k in range(1, len(q)):
-        if np.dot(q[k], q[k - 1]) < 0:
+    prev = None                                 # last valid quaternion (skips NaN gaps)
+    for k in range(len(q)):
+        if not np.isfinite(q[k]).all():
+            continue
+        if prev is not None and np.dot(q[k], prev) < 0:
             q[k] = -q[k]
+        prev = q[k]
     return q
 
 
