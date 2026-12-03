@@ -26,7 +26,7 @@ from .cam_orientation import CamOrientation, camera_angles, camera_orientation, 
 from .markers import MarkerFill, fill_markers, write_outputs as write_marker_outputs
 from .metrics import BLAST_REFERENCE, SwingMetrics, compute_metrics
 from .quality import clean_camera, optical_support
-from .replay_fill import ReplayFill, camera_guided_replay
+from .replay_fill import ReplayFill, camera_guided_replay, display_end
 from .swing import Swing, detect_swings, detect_swings_imu
 from .sync import axis_rate, estimate_offset
 from .trajectory import Trajectory, build_trajectory
@@ -155,6 +155,12 @@ class SwingResult:
         self.save_replay(out_dir, bat_cfg)
         return summary
 
+    @property
+    def display_end(self):
+        """End of the shown swing: detected end, or earlier where follow-through tracking breaks down."""
+        e = getattr(self.replay, "t_end_display", None) if self.replay is not None else None
+        return self.swing.t_end if e is None else min(self.swing.t_end, e)
+
     def save_replay(self, out_dir, bat_cfg):
         """Same camera-led pose stream for the browser, PNG and downloadable CSV."""
         if self.replay is None:
@@ -180,7 +186,7 @@ class SwingResult:
                 w.writerow([round(float(time_s-sw.t_onset), 6), *tr.knob[i], *tr.axis[i], source,
                             int(valid[i]), int(active), round(float(rp.nearest_support_s[i]), 6),
                             int(rp.accel_used[i])])
-                if sw.t_onset-.1 <= time_s <= sw.t_end:
+                if sw.t_onset-.1 <= time_s <= self.display_end:
                     if not np.isfinite(tr.knob[i]).all() or not np.isfinite(tr.axis[i]).all():
                         continue
                     frames.append({
@@ -200,7 +206,7 @@ class SwingResult:
                        't_contact': (round(float(self.metrics.t_contact - sw.t_onset), 4)
                                      if np.isfinite(self.metrics.t_contact) else None),
                        'contact_detected': bool(self.metrics.contact_detected),
-                       't_end': round(float(sw.t_end - sw.t_onset), 4),
+                       't_end': round(float(self.display_end - sw.t_onset), 4),
                        'note': 'Pink: camera-supported pose. Orange: IMU/model estimate, not a camera measurement.'},
                       f, allow_nan=False)
 
@@ -371,6 +377,9 @@ def process_swing(cam: CameraData, imu: ImuData, cfg: FusionConfig = FusionConfi
         notes = [metrics.speed_note]
     replay = camera_guided_replay(traj, t_cam, knob_w, axis_w, acc_world, acc_valid,
                                  cfg.swing.max_camera_gap_s, cfg.swing.max_display_fill_s)
+    if replay is not None:
+        t_ref = metrics.t_contact if metrics.contact_detected else sw.t_peak
+        replay.t_end_display = display_end(replay, float(t_ref), sw.t_end, cfg.bat.sweet_spot_s_m)
     tm["total"] = (time.perf_counter() - t_start) * 1e3
 
     res = SwingResult(swing=sw, metrics=metrics, notes=notes, traj=traj, ekf=ekf, calib=cal, up=up,

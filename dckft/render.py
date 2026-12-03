@@ -62,13 +62,14 @@ def render_swing(result, bat: BatConfig, rcfg: RenderConfig = RenderConfig(),
     pose = replay.traj if replay is not None else tr
     tp = pose.t
     first = int(np.clip(np.searchsorted(tp, sw.t_onset - .10), 0, len(tp) - 1))
-    last = int(np.clip(np.searchsorted(tp, sw.t_end, side="right") - 1, first, len(tp) - 1))
+    t_stop = getattr(result, "display_end", sw.t_end)      # follow-through noise is cut off
+    last = int(np.clip(np.searchsorted(tp, t_stop, side="right") - 1, first, len(tp) - 1))
     if last <= first:
         raise ValueError("Swing window is too short to render")
     visible = np.isfinite(pose.knob).all(axis=1) & np.isfinite(pose.axis).all(axis=1)
     estimated = (replay.estimated if replay is not None else
                  ~(np.ones(len(tp), bool) if tr.valid is None else tr.valid))
-    active = (tp >= sw.t_onset) & (tp <= sw.t_end)
+    active = (tp >= sw.t_onset) & (tp <= t_stop)
     B = _display_basis(result.up)
     k0 = first + int(np.argmax(visible[first:last + 1])) if visible[first:last + 1].any() else first
     origin = pose.knob[k0]
@@ -84,7 +85,7 @@ def render_swing(result, bat: BatConfig, rcfg: RenderConfig = RenderConfig(),
     t = tr.t
     valid = np.ones(len(t), bool) if tr.valid is None else tr.valid.copy()
     speed = tr.speed(bat.sweet_spot_s_m) * MPS_TO_MPH
-    shown_speed = np.where(valid & (t >= sw.t_onset) & (t <= sw.t_end) & np.isfinite(speed), speed, np.nan)
+    shown_speed = np.where(valid & (t >= sw.t_onset) & (t <= t_stop) & np.isfinite(speed), speed, np.nan)
     trel_s = t - sw.t_onset
     trel = tp - sw.t_onset
 
@@ -115,7 +116,7 @@ def render_swing(result, bat: BatConfig, rcfg: RenderConfig = RenderConfig(),
     line, = ax.plot([], [], [], color="0.2", lw=5)
     dots, = ax.plot([], [], [], "o", color="deeppink", ms=6)
     status = ax.text2D(.03, .95, "", transform=ax.transAxes, fontsize=11)
-    sf = (t >= sw.t_onset - .10) & (t <= sw.t_end)
+    sf = (t >= sw.t_onset - .10) & (t <= t_stop)
     axs.plot(trel_s[sf], shown_speed[sf], color="deeppink", lw=2)
     axs.set_xlabel("Time from swing start (s)", fontsize=9); axs.set_ylabel("Estimated barrel speed (mph)", fontsize=9)
     axs.tick_params(labelsize=8)

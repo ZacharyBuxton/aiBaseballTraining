@@ -23,6 +23,7 @@ class ReplayFill:
     pose_supported: np.ndarray = None
     confidence: np.ndarray = None      # 1 = camera pose; decays with distance from camera support
     hidden: np.ndarray = None          # estimate too far from any camera pose to show
+    t_end_display: float = None        # where the shown swing stops (follow-through noise cut off)
 
 
 def build_replay(traj, acc_world=None, acc_valid=None):
@@ -168,6 +169,62 @@ def camera_guided_replay(traj, t_camera, knob_camera, axis_camera,
     metric_valid = (np.ones(len(td), bool) if traj.valid is None else
                     np.interp(td, t, np.asarray(traj.valid, float)) >= .999)
     accel_used = np.interp(td, joint, filled.accel_used.astype(float)) >= .5
+    pos_d, axis_d = smooth_display(td, pos_d, axis_d)
     replay = Trajectory(td, pos_d, vel_d, axis_d, np.gradient(axis_d, td, axis=0), metric_valid)
     return ReplayFill(replay, estimated, nearest, accel_used & estimated, support,
                       confidence=confidence, hidden=hidden)
+
+
+def smooth_display(t, pos, axis, window_s=.025):
+    """Short centred moving average on each finite run, for display only.
+
+    Keeps the bat from flipping end-for-end between frames (sign continuity), so the drawn bat
+    follows the path smoothly instead of jittering. Metrics never use these poses.
+    """
+    pos, axis = pos.copy(), axis.copy()
+    ok = np.isfinite(pos).all(axis=1) & np.isfinite(axis).all(axis=1)
+    n = max(1, int(round(window_s / max(float(np.median(np.diff(t))), 1e-6))))
+    edges = np.flatnonzero(np.diff(np.r_[0, ok.astype(int), 0]))
+    for a, b in zip(edges[::2], edges[1::2]):
+        for i in range(a + 1, b):                       # no 180 degree flips inside a run
+            if axis[i] @ axis[i - 1] < 0:
+                axis[i] = -axis[i]
+        h = n // 2                                      # centred half-width; shrinks at run ends
+        if b - a <= 2 or h < 1:
+            continue
+        idx = np.arange(a, b)
+        hw = np.minimum(h, np.minimum(idx - a, b - 1 - idx))
+        for arr in (pos, axis):
+            c = np.vstack([np.zeros((1, 3)), np.cumsum(arr[a:b], axis=0)])
+            lo, hi = idx - hw - a, idx + hw + 1 - a
+            arr[a:b] = (c[hi] - c[lo]) / (hi - lo)[:, None]
+        axis[a:b] /= np.linalg.norm(axis[a:b], axis=1, keepdims=True)
+    return pos, axis
+
+
+def display_end(rp, t_ref, t_end, sweet_s, max_gap_s=.04, max_after_s=.3, max_speed=70.0):
+    """Where the shown swing should stop: the follow-through after contact is where tracking
+    usually falls apart (bat behind the body, bands swapped), so stop at the first sign of it.
+
+    t_ref is contact (or the swing peak). Stops at the first camera loss longer than max_gap_s,
+    the first physically impossible jump of the sweet spot (> max_speed m/s), or max_after_s
+    after t_ref, whichever comes first; never later than the detected swing end.
+    """
+    t = rp.traj.t
+    stop = min(t_end, t_ref + max_after_s)
+    after = t > t_ref + .03
+    lost = rp.estimated | (rp.hidden if rp.hidden is not None else False)
+    run_start = None
+    for i in np.flatnonzero(after & (t <= stop)):
+        if lost[i]:
+            run_start = t[i] if run_start is None else run_start
+            if t[i] - run_start > max_gap_s:
+                return float(run_start)
+        else:
+            run_start = None
+    ss = rp.traj.point(sweet_s)
+    v = np.linalg.norm(np.diff(ss, axis=0), axis=1) / np.diff(t)
+    jump = np.flatnonzero(after[1:] & (t[1:] <= stop) & np.isfinite(v) & (v > max_speed))
+    if len(jump):
+        return float(t[jump[0]])
+    return float(stop)
