@@ -5,7 +5,7 @@ Hardware records first and processes after capture. Demo data uses the ring buff
 
   hardware  records SVO + IMU CSV, closes both writers, detects every saved camera frame,
             then aligns and fuses one swing. No live detection or fusion competes with capture.
-  demo      "Simulate swing" makes a synthetic swing (dckft.simulate) and pushes its IMU samples
+  demo      "Simulate swing" makes a synthetic swing (aibaseball.simulate) and pushes its IMU samples
             through the same ring buffer, so the app can be tested with no camera or IMU.
 
 Each swing is a folder in app_data/swings/<id>/: the raw window (imu.csv, camera.jsonl), the
@@ -34,11 +34,11 @@ if REPO not in sys.path:
     sys.path.insert(0, REPO)
 os.environ.setdefault("MPLBACKEND", "Agg")
 
-from dckft.config import FusionConfig, load_config          # noqa: E402
-from dckft.data import imu_from_samples                       # noqa: E402
-from dckft.imu.frames import TxClock                          # noqa: E402
-from dckft.ring import CameraRing                             # noqa: E402
-from dckft.run import _Recorder, make_ring, process_window    # noqa: E402
+from aibaseball.config import FusionConfig, load_config          # noqa: E402
+from aibaseball.data import imu_from_samples                       # noqa: E402
+from aibaseball.imu.frames import TxClock                          # noqa: E402
+from aibaseball.ring import CameraRing                             # noqa: E402
+from aibaseball.run import _Recorder, make_ring, process_window    # noqa: E402
 
 DATA = os.path.join(REPO, "app_data")
 SWINGS = os.path.join(DATA, "swings")
@@ -160,7 +160,7 @@ class Backend:
     def _save_window(self, imu_samples: list, payloads: list, t_trigger: float, source: str,
                      gravity=None) -> Optional[str]:
         """Fuse + render one ring-buffer window and store it as a swing folder."""
-        from dckft.render import render_swing
+        from aibaseball.render import render_swing
         self.busy = True
         try:
             sid = time.strftime("%Y%m%d_%H%M%S") + f"_{int(time.time() * 1000) % 1000:03d}"
@@ -208,7 +208,7 @@ class Backend:
     # ------------------------------------------------------------------ demo
     def demo_swing(self) -> Optional[str]:
         """Simulated swing through the real ring buffer -> fusion -> render path."""
-        from dckft.simulate import SimParams, simulate
+        from aibaseball.simulate import SimParams, simulate
         if self.mode == "hardware":
             self.say("Stop hardware recording before simulating.")
             return None
@@ -318,7 +318,7 @@ class Backend:
         with open(fusion_path, 'w') as f:
             json.dump(self.cfg.to_dict(), f, indent=2)
         py = sys.executable
-        imu = [py, '-u', '-m', 'dckft.imu.reader', '--no-zmq',   # not --quiet: rate/parser stats in imu.log
+        imu = [py, '-u', '-m', 'aibaseball.imu.reader', '--no-zmq',   # not --quiet: rate/parser stats in imu.log
                '--config', fusion_path, '--csv', os.path.join(session, 'imu_session.csv')]
         if self.imu_port:
             imu += ['--port', self.imu_port]
@@ -402,10 +402,10 @@ class Backend:
             raise RuntimeError('Offline detection failed; see detection.log')
 
     def _save_recorded_session(self, session):
-        from dckft.data import load_camera_jsonl, load_imu_csv
-        from dckft.pipeline import process_swing
-        from dckft.swing import detect_swings_imu
-        from dckft.render import render_swing
+        from aibaseball.data import load_camera_jsonl, load_imu_csv
+        from aibaseball.pipeline import process_swing
+        from aibaseball.swing import detect_swings_imu
+        from aibaseball.render import render_swing
         window_path = os.path.join(session, 'window.json')
         window = None
         if os.path.isfile(window_path):

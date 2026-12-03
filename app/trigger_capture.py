@@ -11,9 +11,9 @@ import traceback
 
 import numpy as np
 
-from dckft.data import imu_from_samples
-from dckft.run import make_ring
-from dckft.time_ring import TimeSwingRing
+from aibaseball.data import imu_from_samples
+from aibaseball.run import make_ring
+from aibaseball.time_ring import TimeSwingRing
 
 from .imu_health import ImuHealth
 

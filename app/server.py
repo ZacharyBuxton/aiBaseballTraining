@@ -568,7 +568,7 @@ def make_handler(backend: Backend, restart):
 
 def relaunch():
     """Start this app again with the same arguments (after git pull). Linux, Mac and Windows."""
-    os.environ["DCKFT_APP_PULLED"] = "1"
+    os.environ["AIBASEBALL_APP_PULLED"] = "1"
     if os.name == "nt":               # os.execv on Windows detaches from the terminal: run a child instead
         import subprocess
         sys.exit(subprocess.call([sys.executable] + sys.argv))
