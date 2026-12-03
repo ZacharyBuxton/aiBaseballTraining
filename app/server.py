@@ -22,7 +22,7 @@ from urllib.parse import unquote
 from .backend import SWINGS, Backend, git_info, git_pull
 
 # Fixed content types: on Windows, mimetypes reads the registry, which can report wrong types
-TYPES = {".png": "image/png", ".mp4": "video/mp4", ".json": "application/json",
+TYPES = {".png": "image/png", ".mp4": "video/mp4", ".webm": "video/webm", ".json": "application/json",
          ".csv": "text/csv; charset=utf-8", ".jsonl": "text/plain; charset=utf-8",
          ".txt": "text/plain; charset=utf-8", ".log": "text/plain; charset=utf-8"}
 STATIC_TYPES = {".css": "text/css; charset=utf-8", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8"}
@@ -353,6 +353,18 @@ X camera-right, Y forward, Z up. The bat is drawn only where a camera pose is wi
     filelinks = "".join(f'<a href="/files/{sid}/{html.escape(n)}">{html.escape(n)}</a>' for n in files)
     status = html.escape(str(meta.get("status", "")))
     verdict = ("Speed withheld" if not reliable else "Good tracking")
+    vid = next((n for n in ("swing_video.mp4", "swing_video.webm") if n in files), None)
+    view_swing = (f"""<details class=row-group open>
+    <summary><span class=label>View swing</span><span class=value>Camera video with tracking</span>{CHEV}</summary>
+    <div class="body video"><video src="/files/{sid}/{vid}" controls muted playsinline loop preload=metadata></video>
+      <div class=vrate role=group aria-label="Playback speed">
+        <button class=on data-r=1>4× slow</button><button data-r=2>2× slow</button><button data-r=4>Real time</button></div>
+      <p class=foot>Recorded at 120 FPS and played back 4× slower. Pink circles are the tracked tape bands
+        (1 = nearest the knob); the white line is the bat the camera sees.</p></div>
+  </details>""" if vid else """<details class=row-group>
+    <summary><span class=label>View swing</span><span class=value>No video saved</span>{CHEV}</summary>
+    <div class=body><p class=foot>Swings recorded after this update save a tracked video here.</p></div>
+  </details>""".replace("{CHEV}", CHEV))
     return _head(f"Swing {sid} · AI Baseball Training", "swing") + f"""
 <main class=wrap>
 <a class=crumb href="/#swings">{ARROW}Swings</a>
@@ -362,12 +374,13 @@ X camera-right, Y forward, Z up. The bat is drawn only where a camera pose is wi
 {f'<p class="callout warn">{html.escape(note)}</p>' if not reliable and note else ''}
 {replay}
 <div class=group>
+  {view_swing}
   <details class=row-group>
     <summary><span class=label>Other visualizations</span><span class=value>Top view, side view, speed</span>{CHEV}</summary>
     <div class="body viz" id=viz data-url="/files/{sid}/replay.json">
       <p class="foot viz-status">Loading…</p>
-      <figure data-chart=top><figcaption>Top view <span>path from above · navy line = bat at contact</span></figcaption><canvas></canvas></figure>
-      <figure data-chart=side><figcaption>Side view <span>height through the zone · navy line = bat</span></figcaption><canvas></canvas></figure>
+      <figure data-chart=top><figcaption>Top view <span>from above, aligned to the swing · navy = bat at contact</span></figcaption><canvas></canvas></figure>
+      <figure data-chart=side><figcaption>Side view <span>slope at contact = attack angle · navy = bat</span></figcaption><canvas></canvas></figure>
       <figure class=wide data-chart=speed><figcaption>Barrel speed <span>camera-supported samples</span></figcaption><canvas></canvas></figure>
       <details class=png><summary>Report image (PNG)</summary><div class=report>{img}</div></details>
     </div>
@@ -388,7 +401,10 @@ X camera-right, Y forward, Z up. The bat is drawn only where a camera pose is wi
   </div>
   <div class=group><button class="btn destructive" onclick="if(confirm('Delete this swing and its files?'))fetch('/api/delete/{sid}',{{method:'POST'}}).then(()=>location='/#swings')">Delete swing</button></div>
 </details>
-</main>{'<script src="/viz.js" defer></script>' if "replay.json" in files else ''}</body></html>"""
+</main>{'<script src="/viz.js" defer></script>' if "replay.json" in files else ''}
+<script>document.querySelectorAll('.vrate button').forEach(b=>b.addEventListener('click',()=>{{
+  const v=b.closest('.video').querySelector('video');v.playbackRate=Number(b.dataset.r);
+  b.parentElement.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));}}));</script></body></html>"""
 
 
 def make_handler(backend: Backend, restart):
@@ -402,6 +418,30 @@ def make_handler(backend: Backend, restart):
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+
+        def _send_range(self, path, ctype, rng):
+            size = os.path.getsize(path)
+            try:
+                a, b = rng[6:].split(",")[0].split("-")
+                start = int(a) if a else max(0, size - int(b))
+                end = min(size - 1, int(b) if a and b else size - 1)
+                if start > end:
+                    raise ValueError
+            except ValueError:
+                self.send_response(416)
+                self.send_header("Content-Range", f"bytes */{size}")
+                self.end_headers()
+                return
+            with open(path, "rb") as f:
+                f.seek(start)
+                data = f.read(end - start + 1)
+            self.send_response(206)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+            self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
 
@@ -467,9 +507,12 @@ def make_handler(backend: Backend, restart):
                     sid, name = os.path.basename(parts[2]), os.path.basename(parts[3])
                     path = os.path.join(SWINGS, sid, name)
                     if os.path.isfile(path):
+                        ctype = TYPES.get(os.path.splitext(name)[1].lower(), "application/octet-stream")
+                        rng = self.headers.get("Range", "")
+                        if rng.startswith("bytes=") and ctype.startswith("video/"):
+                            return self._send_range(path, ctype, rng)    # lets the video seek
                         with open(path, "rb") as f:
-                            return self._send(200, f.read(),
-                                              TYPES.get(os.path.splitext(name)[1].lower(), "application/octet-stream"))
+                            return self._send(200, f.read(), ctype)
                 return self._send(404, "Not found", "text/plain")
             return self._send(404, "Not found", "text/plain")
 

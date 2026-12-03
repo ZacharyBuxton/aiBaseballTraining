@@ -89,20 +89,27 @@
     const kc = data.t_contact == null ? -1 : F.reduce((b, f, i) => Math.abs(f.t - data.t_contact) < Math.abs(F[b].t - data.t_contact) ? i : b, 0);
     const batAt = k => [W(F[k].knob), W(add(F[k].knob, mul(F[k].axis, data.length_m)))];
     const contactName = data.contact_detected ? "contact" : "swing peak";
+    // Swing-aligned axes (works for a side or front camera): X' = horizontal direction the
+    // sweet spot travels at contact/peak, Y' = horizontal perpendicular, Z = up.
+    const kRef = kc >= 0 ? kc : F.reduce((b, f, i) => (f.speed || 0) > (F[b].speed || 0) ? i : b, 0);
+    const a0 = ss[Math.max(0, kRef - 3)], a1 = ss[Math.min(ss.length - 1, kRef + 3)];
+    let dx = a1[0] - a0[0], dy = a1[1] - a0[1]; const dn = Math.hypot(dx, dy) || 1; dx /= dn; dy /= dn;
+    const S = p => [p[0] * dx + p[1] * dy, -p[0] * dy + p[1] * dx, p[2]];
+    const ssA = ss.map(S);
 
     // top view: X (right) vs Y (forward)
     let el = root.querySelector('[data-chart="top"] canvas');
-    let pts = ss.map(p => [p[0], p[1]]);
-    let extra = kc >= 0 ? batAt(kc).map(p => [p[0], p[1]]) : [];
-    let f = frame(el, [...pts, ...extra].map(p => p[0]), [...pts, ...extra].map(p => p[1]), { equal: true, xLabel: "X right (m)", yLabel: "Y forward (m)" });
+    let pts = ssA.map(p => [p[0], p[1]]);
+    let extra = kc >= 0 ? batAt(kc).map(S).map(p => [p[0], p[1]]) : [];
+    let f = frame(el, [...pts, ...extra].map(p => p[0]), [...pts, ...extra].map(p => p[1]), { equal: true, xLabel: "along swing (m)", yLabel: "across (m)" });
     path(f.g, pts, f.X, f.Y, est, brk);
     if (kc >= 0) bat(f.g, extra[0], extra[1], f.X, f.Y);
 
     // side view: Y (forward) vs Z (height) - shows the swing plane and the attack angle
     el = root.querySelector('[data-chart="side"] canvas');
-    pts = ss.map(p => [p[1], p[2]]);
-    extra = kc >= 0 ? batAt(kc).map(p => [p[1], p[2]]) : [];
-    f = frame(el, [...pts, ...extra].map(p => p[0]), [...pts, ...extra].map(p => p[1]), { equal: true, xLabel: "Y forward (m)", yLabel: "Height (m)" });
+    pts = ssA.map(p => [p[0], p[2]]);
+    extra = kc >= 0 ? batAt(kc).map(S).map(p => [p[0], p[2]]) : [];
+    f = frame(el, [...pts, ...extra].map(p => p[0]), [...pts, ...extra].map(p => p[1]), { equal: true, xLabel: "along swing (m)", yLabel: "Height (m)" });
     path(f.g, pts, f.X, f.Y, est, brk);
     if (kc >= 0) bat(f.g, extra[0], extra[1], f.X, f.Y);
 

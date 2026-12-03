@@ -385,7 +385,8 @@ class Backend:
                '--bat-config', os.path.join(session, 'fusion_config.json'),
                '--depth-source', 'stereo', '--no-zmq',
                '--frame-log', os.path.join(session, 'camera_frames.csv'),
-               '--jsonl', os.path.join(session, 'camera_session.jsonl')]
+               '--jsonl', os.path.join(session, 'camera_session.jsonl'),
+               '--video', os.path.join(session, 'swing_video.mp4')]
         nice = shutil.which('nice') if sys.platform.startswith('linux') else None
         if nice:
             cmd = [nice, '-n', '10']+cmd
@@ -437,7 +438,8 @@ class Backend:
                          ('fusion_config.json', 'fusion_config.json'),
                          ('window.json', 'window.json'),
                          ('camera_manifest.json', 'camera_manifest.json'),
-                         ('camera_manifest.json.meta.json', 'camera_manifest.json.meta.json')]:
+                         ('camera_manifest.json.meta.json', 'camera_manifest.json.meta.json'),
+                         ('swing_video.mp4', 'swing_video.mp4'), ('swing_video.webm', 'swing_video.webm')]:
             source = os.path.join(session, src)
             if os.path.exists(source):
                 shutil.copy2(source, os.path.join(d, dst))
