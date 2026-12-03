@@ -10,7 +10,7 @@ professional swings. Modern technological solutions often hand athletes raw data
 (angular velocity, rotational acceleration), causing "paralysis by analysis" and disrupting
 natural athleticism.
 
-**The solution (DC-KFT):** A highly portable, multimodal motion capture system that fuses optical
+**The solution (AI Baseball Training):** A highly portable, multimodal motion capture system that fuses optical
 video data with inertial/radio sensor telemetry. By combining these data streams, the system
 eliminates the visual occlusion errors of cameras and the data drift of sensors. The system
 outputs a highly accurate, intuitive 3D digital twin of the swing alongside LLM-generated

@@ -13,7 +13,7 @@ subfolders of `../Cameras`, `../IMU`, and `../Data Processing`._
 
 A predecessor project with a similar goal (fuse camera + IMU data into a 3D swing render) but a
 different end target: displaying the result in a **VR/XR headset** rather than a 2D screen. The
-current DC-KFT project inherited this team's hardware and code, but is not pursuing the VR
+current AI Baseball Training project inherited this team's hardware and code, but is not pursuing the VR
 delivery format.
 
 ## Hardware inherited / referenced

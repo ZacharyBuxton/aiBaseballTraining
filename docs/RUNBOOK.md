@@ -28,7 +28,7 @@ bat geometry written by `run_schema.py`, when that file exists.
 
 ### Web trigger: three seconds before and after the threshold
 
-The web app uses `dckft/time_ring.py`: `swing.capture_pre_s = 1.5` and
+The web app uses `aibaseball/time_ring.py`: `swing.capture_pre_s = 1.5` and
 `swing.capture_post_s = 1.5`, with the existing `swing.trigger_source` and threshold.
 Time is measured from sample timestamps, so 250/380/400 Hz do not change the saved duration.
 Ordinary packet gaps are counted without clearing the pre-roll or inventing samples.
@@ -39,7 +39,7 @@ See [WEB_CAPTURE.md](WEB_CAPTURE.md) for raw-file layouts and timestamp audits.
 
 ### Strict sample-count ring (separate streaming CLI and synthetic demo)
 
-`dckft/ring.py` keeps the last 600 IMU frames (1.5 s at 400 Hz). When |ω| rises above 10 rad/s, it saves those 600
+`aibaseball/ring.py` keeps the last 600 IMU frames (1.5 s at 400 Hz). When |ω| rises above 10 rad/s, it saves those 600
 frames plus the next 600, so each swing is a 3 s window. These rules match the example:
 
 - the pre-roll must be full before a trigger
@@ -48,13 +48,13 @@ frames plus the next 600, so each swing is a 3 s window. These rules match the e
 - duplicate and out-of-order frames are ignored
 
 Settings are `swing.trigger_source`, `swing.trigger_rads`, `swing.ring_pre_frames`, `swing.ring_post_frames` and
-`swing.ring_max_dt_us`. `run_stream.py` and `python -m dckft.run live` use the same ring.
+`swing.ring_max_dt_us`. `run_stream.py` and `python -m aibaseball.run live` use the same ring.
 
 ### Protocol-v2 receiver frames (42 bytes, A5 5A)
 
 The receiver in the example sends 42-byte frames: header, 30-byte payload, 8 diagnostic bytes, then CRC16. The reader
 detects them on its own (`imu.frame_format: "auto"`) and checks the CRC. To unpack the payload, it needs the advisor's
-**`serial_protocol.py`**. Copy that file into the repo's `IMU/` folder, or set `DCKFT_SERIAL_PROTOCOL=/path/to/its/folder`.
+**`serial_protocol.py`**. Copy that file into the repo's `IMU/` folder, or set `AIBASEBALL_SERIAL_PROTOCOL=/path/to/its/folder`.
 Without it, the reader stops and says so. The old frame format still works with no changes.
 
 ## 0. One-time setup (per Jetson)
@@ -62,24 +62,24 @@ Without it, the reader stops and says so. The old frame format still works with 
 ```bash
 pip install -r requirements.txt            # plus pyzed from the ZED SDK (Cameras/README.md)
 sudo usermod -aG dialout $USER             # serial access for the radio receiver; log out/in
-python -m dckft.run dump-config > dckft_config.json
+python -m aibaseball.run dump-config > aibaseball_config.json
 ```
 
 Tape the bat with **neon pink only**: 3 bands at unequal distances from the knob (e.g. 20 / 40 / 70 cm).
 
-Edit `dckft_config.json`:
+Edit `aibaseball_config.json`:
 - `bat.marker_s_m`: measured band centres from the knob in metres. Use `pink_1` for the band nearest the
   knob, then `pink_2` and `pink_3`.
 - `bat.length_m` and `bat.sweet_spot_s_m`.
 
-Pass the same file to the camera tracker with `--bat-config dckft_config.json`, so it can tell the bands apart by spacing.
+Pass the same file to the camera tracker with `--bat-config aibaseball_config.json`, so it can tell the bands apart by spacing.
 
 ## 1. Bring-up checks (5 min)
 
 ```bash
 python Cameras/bringup_check.py                  # must report ~120 fps, no timestamp gaps
-python -m dckft.imu.reader --list-ports          # find the radio receiver (e.g. /dev/ttyUSB0)
-python -m dckft.imu.reader --port /dev/ttyUSB0 --seconds 5 --no-zmq --csv /tmp/imu_check.csv
+python -m aibaseball.imu.reader --list-ports          # find the radio receiver (e.g. /dev/ttyUSB0)
+python -m aibaseball.imu.reader --port /dev/ttyUSB0 --seconds 5 --no-zmq --csv /tmp/imu_check.csv
 ```
 
 The IMU check passes when:
@@ -90,7 +90,7 @@ The IMU check passes when:
 ## 2a. Recommended: record now, process after (most accurate)
 
 ```bash
-python -m dckft.run --config dckft_config.json capture --port /dev/ttyUSB0 --cam-config Cameras/cage.json   # Orin Nano: add --codec lossless-cpu
+python -m aibaseball.run --config aibaseball_config.json capture --port /dev/ttyUSB0 --cam-config Cameras/cage.json   # Orin Nano: add --codec lossless-cpu
 ```
 
 - While it runs, the camera records every frame with no marker detection, and the IMU logs every sample.
@@ -100,20 +100,20 @@ python -m dckft.run --config dckft_config.json capture --port /dev/ttyUSB0 --cam
 - To re-run the processing later (e.g. after re-tuning hues):
 
 ```bash
-python -m dckft.run postprocess --session sessions/capture_YYYYmmdd_HHMMSS --redetect
+python -m aibaseball.run postprocess --session sessions/capture_YYYYmmdd_HHMMSS --redetect
 ```
 
 ## 2b. Live feedback: three processes (three terminals)
 
 ```bash
 # T1: camera tracker (publishes on :5557)
-python Cameras/track_bat.py --config Cameras/cage.json --bat-config dckft_config.json --jsonl sessions/cam_$(date +%H%M).jsonl
+python Cameras/track_bat.py --config Cameras/cage.json --bat-config aibaseball_config.json --jsonl sessions/cam_$(date +%H%M).jsonl
 
 # T2: IMU reader (publishes on :5558)
-python -m dckft.imu.reader --port /dev/ttyUSB0 --csv sessions/imu_$(date +%H%M).csv
+python -m aibaseball.imu.reader --port /dev/ttyUSB0 --csv sessions/imu_$(date +%H%M).csv
 
 # T3: fusion + render: start it before the first swing
-python -m dckft.run live --config dckft_config.json --session-dir sessions
+python -m aibaseball.run live --config aibaseball_config.json --session-dir sessions
 ```
 
 ## 3. Each swing
@@ -130,7 +130,7 @@ Each swing is saved to `sessions/session_*/swing_NN/`:
 Raw camera and IMU data for the whole session are saved alongside, so any swing can be reprocessed:
 
 ```bash
-python -m dckft.run process --cam sessions/session_X/camera.jsonl --imu sessions/session_X/imu.csv --all
+python -m aibaseball.run process --cam sessions/session_X/camera.jsonl --imu sessions/session_X/imu.csv --all
 ```
 
 ## 4. If something goes wrong
@@ -144,13 +144,13 @@ python -m dckft.run process --cam sessions/session_X/camera.jsonl --imu sessions
 | Bands swapped (bat looks reversed) | Space the bands unequally, pass `--bat-config`, and hold still in the stance at the start |
 | `calib_rms_axis_deg` > 8 in `swing.json` | Markers mis-detected or grip slipped; re-check marker distances in config |
 | Live is slow / dropped frames warning | Record first (`track_bat.py --record x.svo2`), then process offline |
-| No hardware at all | `python -m dckft.run simulate` or replay a saved session: `python -m dckft.replay --cam ... --imu ...` with `dckft.run live` running |
+| No hardware at all | `python -m aibaseball.run simulate` or replay a saved session: `python -m aibaseball.replay --cam ... --imu ...` with `aibaseball.run live` running |
 
 ## 5. Rehearse without hardware
 
 ```bash
-python -m dckft.run live --session-dir /tmp/live &
-python -m dckft.replay --cam sessions/sim/camera.jsonl --imu sessions/sim/imu.csv --loops 3
+python -m aibaseball.run live --session-dir /tmp/live &
+python -m aibaseball.replay --cam sessions/sim/camera.jsonl --imu sessions/sim/imu.csv --loops 3
 ```
 
 
@@ -244,7 +244,7 @@ IMU marks each swing.
 ### 1. Pick the trigger (once per mount)
 
 ```bash
-python3 -m dckft.trigger_tune --record 30 --port /dev/ttyUSB0
+python3 -m aibaseball.trigger_tune --record 30 --port /dev/ttyUSB0
 ```
 
 During the 30 s recording:
@@ -277,7 +277,7 @@ as `run_schema.py`. Outputs go to `swing_NN/`. Press Ctrl+C to stop.
 - **Reprocess a session later:**
 
 ```bash
-python3 -m dckft.run --config run_schema_config.json process \
+python3 -m aibaseball.run --config run_schema_config.json process \
     --cam sessions/stream_X/camera.jsonl --imu sessions/stream_X/imu.csv --all
 ```
 
@@ -299,7 +299,7 @@ Both come from the fusion and, as a cross-check, from the camera alone (`*_cam_d
 ### New IMU firmware
 
 When the IMU's new firmware (with better timestamps) is ready, add its frame layout to `FORMATS` in
-`dckft/imu/frames.py`. There is a commented example: an ICM-only frame with a 64-bit µs timestamp. Then set
+`aibaseball/imu/frames.py`. There is a commented example: an ICM-only frame with a 64-bit µs timestamp. Then set
 `imu.frame_format` in the config. Nothing else changes. A 64-bit device timestamp never wraps, and it is mapped onto
 the Jetson clock the same way.
 

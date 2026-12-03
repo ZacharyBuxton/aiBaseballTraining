@@ -133,7 +133,7 @@ After updating the code, existing camera JSONL and IMU CSV can use the connected
 replay without a new hardware recording:
 
 ```bash
-python3 -m dckft.run process --config run_schema_black30.json \
+python3 -m aibaseball.run process --config run_schema_black30.json \
   --cam app_data/swings/SESSION_ID/camera.jsonl \
   --imu app_data/swings/SESSION_ID/imu.csv \
   --out reports/reprocessed_SESSION_ID --no-show
