@@ -28,4 +28,4 @@ jobs:
       - name: Accuracy / latency validation on simulated swings
         env:
           MPLBACKEND: Agg
-        run: python -m dckft.run validate --n 8
+        run: python -m aibaseball.run validate --n 8
