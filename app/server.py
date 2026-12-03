@@ -27,10 +27,10 @@ TYPES = {".png": "image/png", ".mp4": "video/mp4", ".json": "application/json",
          ".txt": "text/plain; charset=utf-8", ".log": "text/plain; charset=utf-8"}
 STATIC_TYPES = {".css": "text/css; charset=utf-8", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8"}
 
-ICON = ('<svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">'
-        '<path d="M4 22 21 5" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>'
-        '<path d="M8.6 17.4l1.8 1.8M13 13l1.8 1.8M17.6 8.4l1.8 1.8" stroke="var(--pink)" stroke-width="3" '
-        'stroke-linecap="round"/></svg>')
+ICON = ('<svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">'
+        '<circle cx="14" cy="14" r="11.5" fill="none" stroke="currentColor" stroke-width="2.2"/>'
+        '<path d="M8.6 5.6c2.6 2.4 3.9 5.2 3.9 8.4s-1.3 6-3.9 8.4M19.4 5.6c-2.6 2.4-3.9 5.2-3.9 8.4s1.3 6 3.9 8.4" '
+        'fill="none" stroke="var(--pink)" stroke-width="2" stroke-linecap="round" stroke-dasharray="2.2 2.4"/></svg>')
 ARROW = ('<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5" '
          'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>')
 
@@ -38,19 +38,18 @@ ARROW = ('<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><pa
 def _head(title):
     return ('<!doctype html><html lang=en><head><meta charset=utf-8>'
             '<meta name=viewport content="width=device-width,initial-scale=1">'
-            '<meta name=theme-color content="#1d1a1c">'
+            '<meta name=theme-color content="#f6f4f2">'
             f'<title>{title}</title><link rel=preload href="/static/fonts/barlow-condensed-latin-700-normal.woff2" '
             'as=font type="font/woff2" crossorigin><link rel=stylesheet href="/static/app.css"></head><body>'
-            '<header class=top><div class=wrap><a class=brand href="/">' + ICON +
-            'DC-KFT <small>Swing recorder</small></a><span class=spacer></span>'
+            '<header class=top><div class=wrap><a class=brand href="/" aria-label="AI Baseball Training home">' + ICON +
+            '<span>AI Baseball <b>Training</b></span></a><span class=spacer></span>'
             '<span class=code id=git></span></div></header>')
 
 
-INDEX = _head("DC-KFT swing recorder") + """
+INDEX = _head("AI Baseball Training") + """
 <main class=wrap>
 <div class=console>
-  <section class=panel aria-labelledby=state-label>
-    <h2 id=state-label class=muted style="font:500 15px var(--body);margin:0">Capture</h2>
+  <section class="panel capture" aria-label="Capture">
     <div class=state id=state data-s=idle role=status aria-live=polite><i></i><span>Ready</span></div>
     <p class=message id=msg>Connecting to the Jetson…</p>
     <div class=actions>
@@ -71,7 +70,7 @@ INDEX = _head("DC-KFT swing recorder") + """
         <select id=captureSeconds><option value="5">5 seconds</option><option value="10">10 seconds</option></select></label>
     </div>
   </section>
-  <section class=panel aria-labelledby=sys-label>
+  <section class="panel sensors" aria-labelledby=sys-label>
     <h2 id=sys-label>Sensors</h2>
     <dl class=health>
       <div><dt>IMU</dt><dd id=imu><span class=dot></span>Not running</dd></div>
@@ -88,9 +87,9 @@ INDEX = _head("DC-KFT swing recorder") + """
 
 <section class=list aria-labelledby=list-label>
   <div class=list-head><h2 id=list-label>Swings</h2><span class="muted small" id=count></span></div>
-  <table><thead><tr><th>Time</th><th class=num>Attack angle</th><th class=num>Vertical bat angle</th>
+  <div class=table><table><thead><tr><th>Time</th><th class=num>Attack angle</th><th class=num>Vertical bat angle</th>
     <th class="num hide">Bat speed</th><th class=hide>Tracking</th></tr></thead>
-    <tbody id=swings><tr><td colspan=5 class=empty>Loading swings…</td></tr></tbody></table>
+    <tbody id=swings><tr><td colspan=5 class=empty>Loading swings…</td></tr></tbody></table></div>
 </section>
 <details class=log><summary>Activity log</summary><pre id=log></pre></details>
 </main>
@@ -101,7 +100,8 @@ const deg=v=>v==null?'<span class=muted>–</span>':(v>0?'+':v<0?'−':'')+Math.
 const mph=v=>v==null?'<span class=muted>–</span>':v.toFixed(1)+'<span>mph</span>';
 let last='';
 async function post(u){
-  const body=u==='/api/start'?JSON.stringify({capture_mode:captureMode.value,capture_kind:captureKind.value,seconds:Number(captureSeconds.value)}):'{}';
+  const body=u==='/api/start'?JSON.stringify({capture_mode:$('captureMode').value,capture_kind:$('captureKind').value,seconds:Number($('captureSeconds').value)}):'{}';
+  if(u==='/api/stop'){$('stop').disabled=true;$('stop').textContent='Stopping…';}
   try{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body});const j=await r.json();
     if(j.message)$('msg').textContent=j.message;}catch(e){$('msg').textContent='Could not reach the Jetson. Is run_app.py still running?'}
   tick();
@@ -141,9 +141,12 @@ async function tick(){
     $('ring').textContent=s.ring||'–';
     $('trigger').textContent=s.trigger?'Trigger: '+s.trigger:'';
     const idle=s.mode==='idle'&&!s.busy;
-    captureMode.disabled=captureKind.disabled=!idle;captureSeconds.disabled=!idle||captureKind.value!=='clip';
-    start.textContent=captureKind.value==='triggered'?'Start continuous capture':'Record test clip';
-    start.disabled=!idle;stop.disabled=s.mode!=='hardware';demo.disabled=!idle;update.disabled=!idle;
+    // Look elements up by id: a bare `stop` is the browser's window.stop(), not the button.
+    const kind=$('captureKind').value, stopping=s.mode==='hardware'&&/^stopping/i.test(s.message||'');
+    $('captureMode').disabled=$('captureKind').disabled=!idle;$('captureSeconds').disabled=!idle||kind!=='clip';
+    $('start').textContent=kind==='triggered'?'Start continuous capture':'Record test clip';
+    $('start').disabled=!idle;$('demo').disabled=!idle;$('update').disabled=!idle;
+    $('stop').disabled=s.mode!=='hardware'||stopping;$('stop').textContent=stopping?'Stopping…':'Stop';
     $('log').textContent=(s.log||[]).join('\\n');
     const w=await (await fetch('/api/swings')).json();
     const key=JSON.stringify(w.map(x=>[x.id,x.status]));
@@ -266,7 +269,7 @@ X camera-right, Y forward, Z up. The bat is drawn only where a camera pose is wi
                    if window.get("interrupted_post_roll") else "")
     filelinks = "".join(f'<a href="/files/{sid}/{html.escape(n)}">{html.escape(n)}</a>' for n in files)
     status = html.escape(str(meta.get("status", "")))
-    return _head(f"Swing {sid} · DC-KFT") + f"""
+    return _head(f"Swing {sid} · AI Baseball Training") + f"""
 <main class=wrap>
 <a class=crumb href="/">{ARROW}All swings</a>
 <h1>Swing {html.escape(meta.get('created', '') or d['id'])}</h1>
@@ -401,7 +404,7 @@ def serve(backend: Backend, host="0.0.0.0", port=8000, restart=None):
 
     httpd = _bind(host, port, make_handler(backend, restart or request_restart))
     box["httpd"] = httpd
-    print(f"DC-KFT app on http://{host}:{port}  (Ctrl+C to quit)")
+    print(f"AI Baseball Training app on http://{host}:{port}  (Ctrl+C to quit)")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
