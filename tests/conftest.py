@@ -1,4 +1,4 @@
-"""Shared pytest setup: make the subsystem folders and the dckft package importable."""
+"""Shared pytest setup: make the subsystem folders and the aibaseball package importable."""
 import os
 import sys
 

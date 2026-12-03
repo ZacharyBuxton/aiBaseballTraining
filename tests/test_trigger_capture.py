@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from dckft.time_ring import TimeSwingRing
+from aibaseball.time_ring import TimeSwingRing
 from app.trigger_capture import CsvTail, TriggerCapture, sample_from_row, write_json
 
 
@@ -183,7 +183,7 @@ def test_continuous_recorder_closes_parts_before_publishing_manifest(tmp_path, m
 
 
 def test_trigger_window_queues_only_closed_overlapping_parts_and_keeps_capture_alive(tmp_path):
-    from dckft.config import FusionConfig
+    from aibaseball.config import FusionConfig
     cfg = FusionConfig()
     backend = SimpleNamespace(cfg=cfg, say=lambda _: None)
     capture = TriggerCapture(backend, tmp_path)
@@ -244,8 +244,8 @@ def test_offline_detection_never_stops_live_children(tmp_path, monkeypatch):
 
 def test_imu_seconds_timeout_is_checked_even_when_serial_is_silent(monkeypatch):
     import serial
-    import dckft.imu.reader as reader
-    from dckft.config import ImuConfig
+    import aibaseball.imu.reader as reader
+    from aibaseball.config import ImuConfig
     clock = iter([0, 0, .2, .4, .6, .8, 1.01, 1.02])
     monkeypatch.setattr(reader.time, 'time', lambda: next(clock))
     monkeypatch.setattr(reader.signal, 'signal', lambda *a: None)
@@ -275,7 +275,7 @@ def test_web_default_is_continuous_and_render_has_xyz_controls():
 def test_triggered_recording_produces_camera_led_replay_and_keeps_three_second_bounds(tmp_path, monkeypatch):
     import shutil
     import app.backend as be
-    from dckft.simulate import SimParams, simulate, write_session
+    from aibaseball.simulate import SimParams, simulate, write_session
     sim = simulate(SimParams(seed=7, stance_s=4., tail_s=4.))
     raw = write_session(sim, str(tmp_path/'simulation'))
     monkeypatch.setattr(be, 'DATA', str(tmp_path))
@@ -316,7 +316,7 @@ def test_triggered_recording_produces_camera_led_replay_and_keeps_three_second_b
 
 
 def test_processing_failure_does_not_prevent_the_next_trigger_window(tmp_path):
-    from dckft.config import FusionConfig
+    from aibaseball.config import FusionConfig
     calls = []
     first, second = tmp_path/'first', tmp_path/'second'
     first.mkdir(); second.mkdir()

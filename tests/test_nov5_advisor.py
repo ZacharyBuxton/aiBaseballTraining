@@ -6,16 +6,16 @@ centroids (omega = 2 qdot q*), attack angle / vertical bat angle as primary outp
 import numpy as np
 import pytest
 
-from dckft import quat as Q
-from dckft.cam_orientation import camera_angles, camera_orientation, quaternions_from_axes
-from dckft.config import FusionConfig, ImuConfig, SwingConfig
-from dckft.data import bat_line_from_markers, load_camera_jsonl, load_imu_csv, payloads_to_camera
-from dckft.imu import frames as F
-from dckft.metrics import BLAST_REFERENCE
-from dckft.pipeline import process_swing
-from dckft.simulate import SimParams, simulate, write_session
-from dckft.swing import LiveSwingDetector, detect_swings, detect_swings_imu, trigger_signal
-from dckft.trigger_tune import analyse
+from aibaseball import quat as Q
+from aibaseball.cam_orientation import camera_angles, camera_orientation, quaternions_from_axes
+from aibaseball.config import FusionConfig, ImuConfig, SwingConfig
+from aibaseball.data import bat_line_from_markers, load_camera_jsonl, load_imu_csv, payloads_to_camera
+from aibaseball.imu import frames as F
+from aibaseball.metrics import BLAST_REFERENCE
+from aibaseball.pipeline import process_swing
+from aibaseball.simulate import SimParams, simulate, write_session
+from aibaseball.swing import LiveSwingDetector, detect_swings, detect_swings_imu, trigger_signal
+from aibaseball.trigger_tune import analyse
 
 
 @pytest.fixture(scope="module")

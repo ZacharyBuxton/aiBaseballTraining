@@ -176,9 +176,9 @@ def test_payload_matches_legacy_pose_solver_contract():
 
 
 def test_band_labels_match_fusion_config():
-    """The names the camera publishes must be the keys dckft uses for the band distances."""
+    """The names the camera publishes must be the keys aibaseball uses for the band distances."""
     from band_labeler import band_labels
-    from dckft.config import BatConfig
+    from aibaseball.config import BatConfig
     assert band_labels("bands", 3) == list(BatConfig().marker_s_m)
     assert band_labels("stripe", 3) == ["stripe_start", "stripe_end"]
 
@@ -230,7 +230,7 @@ def test_config_rejects_unknown_keys(tmp_path):
 
 # ------------------------------------------------------------ neon pink: bands / stripe
 PINK = HUES["neon_pink"]
-BAND_S = [0.20, 0.40, 0.70]          # matches dckft BatConfig defaults (unequal spacing)
+BAND_S = [0.20, 0.40, 0.70]          # matches aibaseball BatConfig defaults (unequal spacing)
 
 
 def test_detect_blobs_finds_every_pink_band():
@@ -301,7 +301,7 @@ def test_labeler_through_a_simulated_swing(use_spacing):
     labeler starts from gravity (knob end lower in the stance) and then tracks.
     """
     from band_labeler import BandLabeler, band_labels
-    from dckft.simulate import SimParams, simulate
+    from aibaseball.simulate import SimParams, simulate
     sim = simulate(SimParams(seed=4))
     tr = sim["truth_traj"]
     labels = band_labels("bands", 3)

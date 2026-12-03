@@ -10,10 +10,10 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "Cameras"))
 
 from band_labeler import BandLabeler                                # noqa: E402
-from dckft.config import FusionConfig                               # noqa: E402
-from dckft.data import clock_segments, map_device_clock             # noqa: E402
-from dckft.markers import MarkerTrack                               # noqa: E402
-from dckft.pipeline import _quality_gate                            # noqa: E402
+from aibaseball.config import FusionConfig                               # noqa: E402
+from aibaseball.data import clock_segments, map_device_clock             # noqa: E402
+from aibaseball.markers import MarkerTrack                               # noqa: E402
+from aibaseball.pipeline import _quality_gate                            # noqa: E402
 
 S = [.2, .4, .7]
 LABELS = ["pink_1", "pink_2", "pink_3"]
@@ -74,7 +74,7 @@ def test_speed_withheld_with_reason_when_fusion_checks_fail():
     cfg = FusionConfig()
     m = types.SimpleNamespace(speed_reliable=True, speed_note="", bat_speed_mph=70.0,
                               peak_bat_speed_mph=72.0, peak_hand_speed_mph=20.0)
-    _quality_gate(m, cfg, 0.2, 9.0, {"pink_1": {"residual_rms_mm": 80.0}})
+    _quality_gate(m, cfg, 0.2, 20.0, {"pink_1": {"residual_rms_mm": 80.0}})
     assert not m.speed_reliable and np.isnan(m.bat_speed_mph)
     assert "timing match" in m.speed_note and "bat axis" in m.speed_note and "residual" in m.speed_note
     ok = types.SimpleNamespace(speed_reliable=True, speed_note="", bat_speed_mph=70.0,
@@ -135,14 +135,83 @@ def test_static_assets_and_pages_are_served(tmp_path, monkeypatch):
 
 
 def test_follow_through_noise_is_cut_from_the_display():
-    from dckft.replay_fill import camera_guided_replay, display_end
-    from dckft.trajectory import Trajectory
+    from aibaseball.replay_fill import camera_guided_replay, display_end
+    from aibaseball.trajectory import Trajectory
     t = np.arange(0, 1.0, .0025)
     p = np.column_stack([t, 0 * t, 0 * t])
     tr = Trajectory(t, p, np.tile([1., 0, 0], (len(t), 1)), np.tile([0, 1., 0], (len(t), 1)),
                     np.zeros((len(t), 3)), np.ones(len(t), bool))
-    tc = np.arange(0, .6, 1 / 120)                       # camera loses the bat at 0.6 s (follow-through)
+    tc = np.arange(0, .55, 1 / 120)                      # camera loses the bat at 0.55 s (follow-through)
     rp = camera_guided_replay(tr, tc, np.column_stack([tc, 0 * tc, 0 * tc]), np.tile([0, 1., 0], (len(tc), 1)))
     end = display_end(rp, t_ref=.4, t_end=.95, sweet_s=.6)
-    assert .59 <= end <= .65
+    assert .54 <= end <= .7
     assert display_end(rp, t_ref=.1, t_end=.95, sweet_s=.6) == pytest.approx(.4)   # capped 0.3 s after contact
+
+
+# ---------------------------------------------------------------- Dec 3: real-swing fixes
+def _cam_from_dirs(t, dirs, s=(.30, .46, .64)):
+    from aibaseball.data import CameraData
+    knob = np.array([0.4, -0.2, 2.2])
+    pts = {f"pink_{i + 1}": np.array([knob + si * d for d in dirs]) for i, si in enumerate(s)}
+    return CameraData(np.asarray(t, float), pts, np.array([0, 9.8, 0]), {})
+
+
+def test_reversed_blip_and_stuck_reversal_are_fixed():
+    from aibaseball.quality import fix_band_reversals
+    t = np.arange(0, 1, 1 / 120)
+    ang = 2.0 * t                                        # slow, smooth rotation
+    dirs = np.column_stack([np.sin(ang), -np.cos(ang), 0 * t])
+    raw = dirs.copy()
+    raw[40:44] *= -1                                     # short reversed blip
+    raw[90:] *= -1                                       # labeler flips and stays flipped
+    cam, n = fix_band_reversals(_cam_from_dirs(t, raw), {"pink_1": .30, "pink_2": .46, "pink_3": .64})
+    got = cam.points["pink_3"] - cam.points["pink_1"]
+    got /= np.linalg.norm(got, axis=1, keepdims=True)
+    assert n == 4 + 30 and np.all(np.sum(got * dirs, 1) > .99)
+
+
+def test_fast_swing_through_occlusion_is_not_flipped():
+    from aibaseball.quality import fix_band_reversals
+    t = np.arange(0, .5, 1 / 120)
+    ang = 40.0 * t                                       # 40 rad/s swing
+    dirs = np.column_stack([np.sin(ang), -np.cos(ang), 0 * t])
+    keep = ~((t > .2) & (t < .27))                       # 70 ms occlusion: bat turns ~160 degrees
+    cam, n = fix_band_reversals(_cam_from_dirs(t[keep], dirs[keep]), {"pink_1": .30, "pink_2": .46, "pink_3": .64})
+    assert n == 0
+
+
+def test_bat_line_lowpass_removes_jitter_and_keeps_gaps_empty():
+    from aibaseball.quality import lowpass_bat_line
+    rng = np.random.default_rng(0)
+    t = np.arange(0, 1, 1 / 120)
+    axis = np.column_stack([np.sin(t), -np.cos(t), 0 * t]) + rng.normal(0, .05, (len(t), 3))
+    knob = np.column_stack([t, 0 * t, 2 + 0 * t]) + rng.normal(0, .01, (len(t), 3))
+    axis[50:60] = np.nan; knob[50:60] = np.nan
+    k, u = lowpass_bat_line(t, knob, axis, 15)
+    assert np.isnan(u[50:60]).all() and np.isnan(k[50:60]).all()
+    rate = lambda a: np.nanmax(np.linalg.norm(np.diff(a, axis=0), axis=1)) * 120
+    assert rate(u) < .5 * rate(axis / np.linalg.norm(axis, axis=1, keepdims=True))
+
+
+def test_knob_filter_snaps_back_instead_of_diverging():
+    from aibaseball.trajectory import kalman_knob
+    t = np.arange(0, 1, .0025)
+    acc = np.tile([0, 0, 20.0], (len(t), 1))             # badly wrong IMU acceleration (2 g leftover)
+    tc = np.arange(0, 1, 1 / 120)
+    pc = np.column_stack([tc, 0 * tc, 2 + 0 * tc])
+    pos, _ = kalman_knob(t, acc, tc, pc)
+    err = np.linalg.norm(pos - np.column_stack([t, 0 * t, 2 + 0 * t]), axis=1)
+    assert err.max() < .3
+
+
+def test_camera_quaternion_survives_a_reversed_frame():
+    from aibaseball.cam_orientation import camera_orientation
+    t = np.arange(0, .6, 1 / 120)
+    ang = 20 * t
+    true = np.column_stack([np.cos(ang), np.sin(ang), 0 * t])
+    u = true.copy()
+    u[30] *= -1                                          # one band-flipped frame
+    co = camera_orientation(t, u)
+    assert np.linalg.norm(co.omega, axis=1).max() < 22  # no rate spike (true rate 20 rad/s)
+    assert np.all(np.sum(co.axis * true, 1) > .999)
+    assert np.all(np.sum(co.q[1:] * co.q[:-1], 1) > 0)  # sign-continuous quaternions

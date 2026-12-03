@@ -4,12 +4,12 @@ import csv
 import numpy as np
 import pytest
 
-from dckft.config import FusionConfig
-from dckft.data import load_camera_jsonl, load_imu_csv
-from dckft.pipeline import process_swing
-from dckft.replay_fill import build_replay, camera_guided_replay
-from dckft.simulate import SimParams, simulate, write_session
-from dckft.trajectory import Trajectory
+from aibaseball.config import FusionConfig
+from aibaseball.data import load_camera_jsonl, load_imu_csv
+from aibaseball.pipeline import process_swing
+from aibaseball.replay_fill import build_replay, camera_guided_replay
+from aibaseball.simulate import SimParams, simulate, write_session
+from aibaseball.trajectory import Trajectory
 
 
 def track():
@@ -79,7 +79,7 @@ def test_gap_replay_export_and_render_keep_speed_unavailable(tmp_path):
     assert estimated and all(x['speed_valid']=='0' for x in estimated)
     assert summary['metrics']['bat_speed_mph'] is None
     assert summary['diagnostics']['replay']['estimated_samples'] > 0
-    from dckft.render import render_swing
+    from aibaseball.render import render_swing
     render_swing(r, cfg.bat, cfg.render, str(tmp_path/'out'))
     assert (tmp_path/'out/swing.png').stat().st_size > 10000
 

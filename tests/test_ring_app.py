@@ -9,8 +9,8 @@ import urllib.request
 import numpy as np
 import pytest
 
-from dckft.ring import CameraRing, SwingRing
-from dckft.imu import protocol_v2 as v2
+from aibaseball.ring import CameraRing, SwingRing
+from aibaseball.imu import protocol_v2 as v2
 
 DT = 0.0025          # 400 Hz
 
@@ -158,4 +158,4 @@ def test_app_demo_swing_saved_and_viewable(app):
 def test_app_files_route_blocks_path_traversal(app):
     _, base = app
     with pytest.raises(urllib.error.HTTPError):
-        _get(base + "/files/../../dckft/config.py")
+        _get(base + "/files/../../aibaseball/config.py")

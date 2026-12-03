@@ -8,9 +8,9 @@ import subprocess
 import numpy as np
 import pytest
 
-from dckft.data import CameraData
-from dckft.quality import clean_camera
-from dckft.sync import axis_rate, estimate_offset
+from aibaseball.data import CameraData
+from aibaseball.quality import clean_camera
+from aibaseball.sync import axis_rate, estimate_offset
 
 
 def test_irregular_camera_rate_uses_actual_timestamps():
@@ -123,10 +123,10 @@ def test_child_that_ignores_interrupt_is_terminated_and_waited(backend, tmp_path
 
 
 def test_empty_imu_does_not_invent_a_fused_swing(backend, tmp_path):
-    from dckft.simulate import SimParams, simulate
+    from aibaseball.simulate import SimParams, simulate
     sim = simulate(SimParams(seed=7))
     (tmp_path/'camera_session.jsonl').write_text('\n'.join(json.dumps(p) for p in sim['payloads']))
-    from dckft.imu.frames import CSV_COLUMNS
+    from aibaseball.imu.frames import CSV_COLUMNS
     (tmp_path/'imu_session.csv').write_text(','.join(CSV_COLUMNS)+'\n')
     with pytest.raises(ValueError, match='empty|usable|polyfit|non-empty'):
         backend._save_recorded_session(str(tmp_path))
@@ -141,7 +141,7 @@ def test_browser_replay_is_in_page_and_reads_the_exported_pose_stream():
 
 
 def test_recorded_pair_uses_full_csv_clock_mapping_and_exports_browser_replay(backend, tmp_path):
-    from dckft.simulate import SimParams, simulate, write_session
+    from aibaseball.simulate import SimParams, simulate, write_session
     import shutil
     sim = simulate(SimParams(seed=7))
     paths = write_session(sim, str(tmp_path/'raw'))
@@ -166,11 +166,11 @@ def test_recorded_pair_uses_full_csv_clock_mapping_and_exports_browser_replay(ba
 
 
 def test_filled_poses_visible_without_forcing_a_speed(tmp_path):
-    from dckft.simulate import SimParams, simulate, write_session
-    from dckft.data import load_camera_jsonl, load_imu_csv
-    from dckft.pipeline import process_swing
-    from dckft.config import FusionConfig
-    from dckft.render import render_swing
+    from aibaseball.simulate import SimParams, simulate, write_session
+    from aibaseball.data import load_camera_jsonl, load_imu_csv
+    from aibaseball.pipeline import process_swing
+    from aibaseball.config import FusionConfig
+    from aibaseball.render import render_swing
     paths = write_session(simulate(SimParams(seed=7, occlusion_frames=20)), str(tmp_path/'in'))
     r = process_swing(load_camera_jsonl(paths['camera']), load_imu_csv(paths['imu']))
     cfg = FusionConfig()
@@ -178,7 +178,7 @@ def test_filled_poses_visible_without_forcing_a_speed(tmp_path):
     k = np.flatnonzero(r.replay.estimated & ~r.replay.hidden & (tp >= r.swing.t_onset)
                        & (tp <= r.swing.t_end))[0]
     fig = render_swing(r, cfg.bat, cfg.render)
-    fig._dckft_refs[0].set_val(float(tp[k]-r.swing.t_onset))
+    fig._aibaseball_refs[0].set_val(float(tp[k]-r.swing.t_onset))
     # the bat is still drawn through a short camera gap, labelled as an IMU-filled pose
     assert any(len(line.get_data_3d()[0]) == 2 for line in fig.axes[0].lines)
     assert any('IMU-filled' in t.get_text() or 'mph' in t.get_text() for t in fig.axes[0].texts)

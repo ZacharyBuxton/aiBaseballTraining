@@ -60,9 +60,9 @@ class SchemaTests(unittest.TestCase):
 
     def fake_rig(self, root, fail_camera=False, silent_imu=False):
         (root / "Cameras").mkdir()
-        (root / "dckft/imu").mkdir(parents=True)
-        (root / "dckft/__init__.py").touch()
-        (root / "dckft/imu/__init__.py").touch()
+        (root / "aibaseball/imu").mkdir(parents=True)
+        (root / "aibaseball/__init__.py").touch()
+        (root / "aibaseball/imu/__init__.py").touch()
         (root / "Cameras/track_bat.py").write_text(
             "import sys,time\n"
             + ("raise SystemExit(7)\n" if fail_camera else
@@ -70,7 +70,7 @@ class SchemaTests(unittest.TestCase):
                "Path(sys.argv[sys.argv.index('--record')+1]).write_bytes(b'fake svo')\n"
                "print('Recording test',flush=True)\n"
                "time.sleep(.2)\n"))
-        (root / "dckft/imu/reader.py").write_text(
+        (root / "aibaseball/imu/reader.py").write_text(
             "import sys,time,signal\nfrom pathlib import Path\n"
             "signal.signal(signal.SIGINT, lambda *a: exit(0))\n"
             + ("" if silent_imu else
@@ -109,8 +109,8 @@ class SchemaTests(unittest.TestCase):
 
     def test_reprocess_simulated_session_through_real_fusion_and_render(self):
         # Only acquisition/SDK replay is substituted; fusion and PNG rendering run unchanged.
-        from dckft.config import FusionConfig
-        from dckft.simulate import SimParams, simulate, write_session
+        from aibaseball.config import FusionConfig
+        from aibaseball.simulate import SimParams, simulate, write_session
         import shutil
         with tempfile.TemporaryDirectory() as temp:
             session = Path(temp)

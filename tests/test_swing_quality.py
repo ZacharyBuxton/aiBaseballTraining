@@ -4,14 +4,14 @@ import json
 import numpy as np
 import pytest
 
-from dckft.config import BatConfig, FusionConfig, SwingConfig
-from dckft.data import CameraData, load_camera_jsonl, load_imu_csv
-from dckft.metrics import compute_metrics, MPS_TO_MPH
-from dckft.pipeline import process_swing
-from dckft.quality import clean_camera, optical_support
-from dckft.simulate import SimParams, simulate, write_session
-from dckft.swing import Swing, detect_swings
-from dckft.trajectory import Trajectory, build_trajectory
+from aibaseball.config import BatConfig, FusionConfig, SwingConfig
+from aibaseball.data import CameraData, load_camera_jsonl, load_imu_csv
+from aibaseball.metrics import compute_metrics, MPS_TO_MPH
+from aibaseball.pipeline import process_swing
+from aibaseball.quality import clean_camera, optical_support
+from aibaseball.simulate import SimParams, simulate, write_session
+from aibaseball.swing import Swing, detect_swings
+from aibaseball.trajectory import Trajectory, build_trajectory
 
 
 def test_reset_movement_does_not_extend_finished_swing():
@@ -119,7 +119,7 @@ def test_pipeline_and_render_stop_at_swing_end(tmp_path):
     summary=replay.save(str(tmp_path/'out'),FusionConfig().bat)
     assert 'speed_reliable' in summary['diagnostics']
     assert 'speed_valid' in (tmp_path/'out/fused.csv').read_text().splitlines()[0]
-    from dckft.render import render_swing
+    from aibaseball.render import render_swing
     cfg=FusionConfig(); cfg.render.show=False
     render_swing(replay,cfg.bat,cfg.render,str(tmp_path/'out'))
     assert (tmp_path/'out/swing.png').stat().st_size>10000
@@ -132,7 +132,7 @@ def test_pipeline_hides_speed_when_peak_is_occluded(tmp_path):
     assert not result.metrics.speed_reliable
     assert result.metrics.to_dict()['bat_speed_mph'] is None
     assert 'insufficient optical support' in result.notes[0]
-    from dckft.render import render_swing
+    from aibaseball.render import render_swing
     cfg=FusionConfig(); cfg.render.show=False
     render_swing(result,cfg.bat,cfg.render,str(tmp_path/'out'))
     result.save(str(tmp_path/'out'),cfg.bat)
