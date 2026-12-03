@@ -334,8 +334,14 @@ X camera-right, Y forward, Z up. The bat is drawn only where a camera pose is wi
 {replay}
 <div class=group>
   <details class=row-group>
-    <summary><span class=label>Report image</span><span class=value>Speed, angles and bat path</span>{CHEV}</summary>
-    <div class="body report">{img}</div>
+    <summary><span class=label>Other visualizations</span><span class=value>Top view, side view, speed</span>{CHEV}</summary>
+    <div class="body viz" id=viz data-url="/files/{sid}/replay.json">
+      <p class="foot viz-status">Loading…</p>
+      <figure data-chart=top><figcaption>Top view <span>path from above · navy line = bat at contact</span></figcaption><canvas></canvas></figure>
+      <figure data-chart=side><figcaption>Side view <span>height through the zone · navy line = bat</span></figcaption><canvas></canvas></figure>
+      <figure class=wide data-chart=speed><figcaption>Barrel speed <span>camera-supported samples</span></figcaption><canvas></canvas></figure>
+      <details class=png><summary>Report image (PNG)</summary><div class=report>{img}</div></details>
+    </div>
   </details>
 </div>
 <details class=diag>
@@ -353,7 +359,7 @@ X camera-right, Y forward, Z up. The bat is drawn only where a camera pose is wi
   </div>
   <div class=group><button class="btn destructive" onclick="if(confirm('Delete this swing and its files?'))fetch('/api/delete/{sid}',{{method:'POST'}}).then(()=>location='/#swings')">Delete swing</button></div>
 </details>
-</main></body></html>"""
+</main>{'<script src="/viz.js" defer></script>' if "replay.json" in files else ''}</body></html>"""
 
 
 def make_handler(backend: Backend, restart):
@@ -377,6 +383,9 @@ def make_handler(backend: Backend, restart):
             p = unquote(self.path.split("?")[0])
             if p == "/":
                 return self._send(200, INDEX, "text/html; charset=utf-8")
+            if p == "/viz.js":
+                with open(os.path.join(os.path.dirname(__file__), 'viz.js')) as f:
+                    return self._send(200, f.read(), 'text/javascript; charset=utf-8')
             if p == "/replay.js":
                 with open(os.path.join(os.path.dirname(__file__), 'replay.js')) as f:
                     return self._send(200, f.read(), 'text/javascript; charset=utf-8')
