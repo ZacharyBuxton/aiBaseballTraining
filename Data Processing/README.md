@@ -1,12 +1,12 @@
 # Data Processing (Fusion Engine)
 
-> **Superseded by [`dckft/`](../dckft/README.md)** (Oct 2026).
-> - Run `python -m dckft.run process|live|simulate`.
+> **Superseded by [`aibaseball/`](../aibaseball/README.md)** (Oct 2026).
+> - Run `python -m aibaseball.run process|live|simulate`.
 > - The EKF, sync, metrics, and render all live there.
 > - This folder is kept for history: `fuse_imu_camera_data.py` was the first cross-correlation prototype;
 >   `legacy/` is the previous team's code.
 > - The legacy pose solver's `MODEL` still uses the old 4-sphere colors, so it can't solve the current
->   neon-pink bands (`pink_1..3`). Use `dckft.data.bat_line_from_markers` instead.
+>   neon-pink bands (`pink_1..3`). Use `aibaseball.data.bat_line_from_markers` instead.
 
 ## Status: math is reusable, integration will change
 
