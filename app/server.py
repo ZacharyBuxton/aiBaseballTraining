@@ -27,78 +27,122 @@ TYPES = {".png": "image/png", ".mp4": "video/mp4", ".json": "application/json",
          ".txt": "text/plain; charset=utf-8", ".log": "text/plain; charset=utf-8"}
 STATIC_TYPES = {".css": "text/css; charset=utf-8", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8"}
 
-ICON = ('<svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">'
-        '<circle cx="14" cy="14" r="11.5" fill="none" stroke="currentColor" stroke-width="2.2"/>'
-        '<path d="M8.6 5.6c2.6 2.4 3.9 5.2 3.9 8.4s-1.3 6-3.9 8.4M19.4 5.6c-2.6 2.4-3.9 5.2-3.9 8.4s1.3 6 3.9 8.4" '
-        'fill="none" stroke="var(--pink)" stroke-width="2" stroke-linecap="round" stroke-dasharray="2.2 2.4"/></svg>')
+ICON = ('<svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">'
+        '<rect width="30" height="30" rx="8" fill="var(--navy)"/>'
+        '<circle cx="15" cy="15" r="8.6" fill="none" stroke="#fff" stroke-width="1.8"/>'
+        '<path d="M10.6 8.4c1.9 1.8 2.9 4 2.9 6.6s-1 4.8-2.9 6.6M19.4 8.4c-1.9 1.8-2.9 4-2.9 6.6s1 4.8 2.9 6.6" '
+        'fill="none" stroke="var(--vu-blue)" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="1.8 2"/></svg>')
 ARROW = ('<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5" '
-         'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>')
+         'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>')
+CHEV = ('<svg class=chev viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="m7.5 4.5 5.5 5.5-5.5 5.5" '
+        'fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>')
 
 
-def _head(title):
+def _head(title, tab=None):
+    """Frosted top bar: brand, then a segmented Capture | Swings switch (tabs on the home page)."""
+    def seg(name, label):
+        on = ' aria-selected="true"' if tab == name or (tab == "swing" and name == "swings") else ' aria-selected="false"'
+        if tab is None or tab == "swing":
+            return f'<a class=seg href="/#{name}" role=tab{on}>{label}</a>'
+        return f'<button class=seg role=tab data-tab="{name}"{on}>{label}</button>'
     return ('<!doctype html><html lang=en><head><meta charset=utf-8>'
-            '<meta name=viewport content="width=device-width,initial-scale=1">'
-            '<meta name=theme-color content="#f6f4f2">'
-            f'<title>{title}</title><link rel=preload href="/static/fonts/barlow-condensed-latin-700-normal.woff2" '
-            'as=font type="font/woff2" crossorigin><link rel=stylesheet href="/static/app.css"></head><body>'
-            '<header class=top><div class=wrap><a class=brand href="/" aria-label="AI Baseball Training home">' + ICON +
-            '<span>AI Baseball <b>Training</b></span></a><span class=spacer></span>'
+            '<meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">'
+            '<meta name=theme-color content="#f2f4f8">'
+            f'<title>{title}</title><link rel=stylesheet href="/static/app.css"></head><body>'
+            '<header class=bar><div class=wrap><a class=brand href="/" aria-label="AI Baseball Training home">' + ICON +
+            '<span>AI Baseball Training</span></a>'
+            '<nav class=segmented role=tablist aria-label="Sections">' + seg("capture", "Capture")
+            + seg("swings", 'Swings <span class=badge id=count></span>') + '</nav>'
             '<span class=code id=git></span></div></header>')
 
 
-INDEX = _head("AI Baseball Training") + """
+INDEX = _head("AI Baseball Training", "capture") + """
 <main class=wrap>
-<div class=console>
-  <section class="panel capture" aria-label="Capture">
+<section id=tab-capture class=tab role=tabpanel aria-label="Capture">
+  <h1>Capture</h1>
+  <div class="card hero">
     <div class=state id=state data-s=idle role=status aria-live=polite><i></i><span>Ready</span></div>
     <p class=message id=msg>Connecting to the Jetson…</p>
     <div class=actions>
-      <button class="btn primary" id=start onclick="post('/api/start')">Start continuous capture</button>
-      <button class=btn id=stop onclick="post('/api/stop')" disabled>Stop</button>
-      <button class="btn ghost" id=demo onclick="post('/api/demo')">Simulate swing</button>
+      <button class="btn primary big" id=start onclick="post('/api/start')">Start continuous capture</button>
+      <button class="btn big" id=stop onclick="post('/api/stop')" disabled>Stop</button>
     </div>
-    <div class=options>
-      <label class="field wide">Capture
-        <select id=captureKind onchange="tick()">
-          <option value="triggered">Continuous: IMU trigger, 1.5 s before + 1.5 s after</option>
-          <option value="clip">Manual test clip</option></select></label>
-      <label class=field>Camera
-        <select id=captureMode>
-          <option value="120fps">High FPS · 960×600 · 120 FPS</option>
-          <option value="1080p60">High quality · 1920×1080 · 60 FPS</option></select></label>
-      <label class=field>Test clip length
-        <select id=captureSeconds><option value="5">5 seconds</option><option value="10">10 seconds</option></select></label>
-    </div>
-  </section>
-  <section class="panel sensors" aria-labelledby=sys-label>
-    <h2 id=sys-label>Sensors</h2>
-    <dl class=health>
-      <div><dt>IMU</dt><dd id=imu><span class=dot></span>Not running</dd></div>
-      <div><dt>IMU gaps &gt; 10 ms</dt><dd id=imugaps>–</dd></div>
-      <div><dt>Camera frames</dt><dd id=camframes>–</dd></div>
-      <div><dt>Trigger buffer</dt><dd id=ring>–</dd></div>
-    </dl>
-    <p class=trigger id=trigger></p>
-    <div class=actions><button class="btn ghost" id=update onclick="update()">
-      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3.5v3.4h-3.4"/></svg>
-      Update from GitHub</button></div>
-  </section>
-</div>
+    <p class=chip id=imusum><span class=dot></span>IMU not running</p>
+  </div>
 
-<section class=list aria-labelledby=list-label>
-  <div class=list-head><h2 id=list-label>Swings</h2><span class="muted small" id=count></span></div>
-  <div class=table><table><thead><tr><th>Time</th><th class=num>Attack angle</th><th class=num>Vertical bat angle</th>
-    <th class="num hide">Bat speed</th><th class=hide>Tracking</th></tr></thead>
-    <tbody id=swings><tr><td colspan=5 class=empty>Loading swings…</td></tr></tbody></table></div>
+  <a class="card last" id=last href="/#swings" hidden></a>
+
+  <div class=group>
+    <details class=row-group>
+      <summary><span class=label>Settings</span><span class=value id=setsum>Continuous · 120 FPS</span>""" + CHEV + """</summary>
+      <div class=body>
+        <label class=field>Capture
+          <select id=captureKind onchange="tick()">
+            <option value="triggered">Continuous: IMU trigger, 1.5 s before + 1.5 s after</option>
+            <option value="clip">Manual test clip</option></select></label>
+        <label class=field>Camera
+          <select id=captureMode onchange="tick()">
+            <option value="120fps">High FPS · 960×600 · 120 FPS</option>
+            <option value="1080p60">High quality · 1920×1080 · 60 FPS</option></select></label>
+        <label class=field>Test clip length
+          <select id=captureSeconds><option value="5">5 seconds</option><option value="10">10 seconds</option></select></label>
+      </div>
+    </details>
+  </div>
+  <details class=diag>
+    <summary><span class=show>Show diagnostics</span><span class=hide>Hide diagnostics</span></summary>
+  <div class=group>
+    <details class=row-group open>
+      <summary><span class=label>Sensors</span><span class=value></span>""" + CHEV + """</summary>
+      <dl class="body list">
+        <div><dt>IMU</dt><dd id=imu>Not running</dd></div>
+        <div><dt>IMU gaps over 10 ms</dt><dd id=imugaps>–</dd></div>
+        <div><dt>Camera frames</dt><dd id=camframes>–</dd></div>
+        <div><dt>Trigger buffer</dt><dd id=ring>–</dd></div>
+        <p class=foot id=trigger></p>
+      </dl>
+    </details>
+    <details class=row-group>
+      <summary><span class=label>Activity log</span><span class=value></span>""" + CHEV + """</summary>
+      <pre class=body id=log></pre>
+    </details>
+    <details class=row-group>
+      <summary><span class=label>Software</span><span class=value id=gitsum></span>""" + CHEV + """</summary>
+      <div class=body><p class=foot>Pulls the latest code from GitHub and restarts the app. Stop capture first.</p>
+        <button class="btn tinted" id=update onclick="update()">Update from GitHub</button></div>
+    </details>
+  </div>
+  </details>
 </section>
-<details class=log><summary>Activity log</summary><pre id=log></pre></details>
+
+<section id=tab-swings class=tab role=tabpanel aria-label="Swings" hidden>
+  <div class=title-row><h1>Swings</h1>
+    <button class="btn tinted" id=demo onclick="post('/api/demo')"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M7 4.6c1.3 1.5 2 3.3 2 5.4s-.7 3.9-2 5.4M13 4.6c-1.3 1.5-2 3.3-2 5.4s.7 3.9 2 5.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="1.6 1.8"/></svg>Simulate swing</button></div>
+  <div class="group swings" id=swings><p class=empty>Loading swings…</p></div>
+</section>
 </main>
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const deg=v=>v==null?'<span class=muted>–</span>':(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(1)+'<span class=dg>°</span>';
-const mph=v=>v==null?'<span class=muted>–</span>':v.toFixed(1)+'<span>mph</span>';
-let last='';
+const deg=v=>v==null?'–':(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(1)+'°';
+const mph=v=>v==null?'–':v.toFixed(1);
+const CHEV='""" + CHEV.replace("'", "\\'") + """';
+let last='', prevState='';
+const BALL='<svg viewBox="0 0 22 22"><circle cx="11" cy="11" r="10" fill="#fff" stroke="#c9d1df"/><path d="M6.5 3.5c1.6 2 2.4 4.5 2.4 7.5s-.8 5.5-2.4 7.5M15.5 3.5c-1.6 2-2.4 4.5-2.4 7.5s.8 5.5 2.4 7.5" fill="none" stroke="#e0313a" stroke-width="1.3" stroke-dasharray="1.6 1.6"/></svg>';
+function throwBall(){
+  const hero=document.querySelector('.hero');if(!hero||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  const b=document.createElement('span');b.className='fly';b.innerHTML=BALL;b.style.setProperty('--w',hero.clientWidth+'px');
+  hero.appendChild(b);b.addEventListener('animationend',e=>{if(e.animationName==='fly-x')b.remove();});
+}
+function show(name){
+  name=name==='swings'?'swings':'capture';
+  for(const t of ['capture','swings']){$('tab-'+t).hidden=t!==name;}
+  document.querySelectorAll('.seg').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===name)));
+  if(location.hash!=='#'+name)history.replaceState(null,'','#'+name);
+}
+document.querySelectorAll('.seg').forEach(b=>b.addEventListener('click',()=>show(b.dataset.tab)));
+addEventListener('hashchange',()=>show(location.hash.slice(1)));
+show(location.hash.slice(1));
 async function post(u){
   const body=u==='/api/start'?JSON.stringify({capture_mode:$('captureMode').value,capture_kind:$('captureKind').value,seconds:Number($('captureSeconds').value)}):'{}';
   if(u==='/api/stop'){$('stop').disabled=true;$('stop').textContent='Stopping…';}
@@ -119,30 +163,39 @@ function stateOf(s){
   if(s.capture_kind==='clip')return['live','Recording'];
   const r=(s.ring||'').toLowerCase();
   if(r.startsWith('triggered'))return['triggered','Swing captured'];
-  if(r.startsWith('armed'))return['armed','Armed · swing'];
+  if(r.startsWith('armed'))return['armed','Armed. Swing.'];
   return['live','Warming up'];
 }
 function tag(st){
   st=st||'';const c=st==='ok'?'ok':/fail|error/i.test(st)?'bad':st?'warn':'';
-  const t=st==='ok'?'Good':st.startsWith('saved')?'Review tracking':st;return `<span class="tag ${c}">${esc(t)}</span>`;
+  const t=st==='ok'?'Good tracking':st.startsWith('saved')?'Review tracking':st;return `<span class="tag ${c}">${esc(t)}</span>`;
+}
+function metrics(x){
+  return `<span class=m><b>${deg(x.attack_angle_deg)}</b><small>Attack</small></span>
+    <span class=m><b>${deg(x.vertical_bat_angle_deg)}</b><small>Bat angle</small></span>
+    <span class=m><b>${mph(x.bat_speed_mph)}</b><small>mph</small></span>`;
 }
 async function tick(){
   try{
     const s=await (await fetch('/api/status')).json();
-    const [k,label]=stateOf(s);const el=$('state');el.dataset.s=k;el.querySelector('span').textContent=label;
+    const [k,label]=stateOf(s);const el=$('state');
+    if(k!==prevState){el.classList.remove('flip');void el.offsetWidth;el.classList.add('flip');
+      if(k==='triggered')throwBall();prevState=k;}
+    el.dataset.s=k;el.querySelector('span').textContent=label;
+    document.body.classList.toggle('live',s.mode==='hardware');
     $('msg').textContent=s.message||'';
-    $('git').textContent=s.git&&s.git.commit?`Code ${s.git.commit} · ${s.git.date}`:'';
-    $('git').title=s.git?s.git.subject:'';
+    if(s.git&&s.git.commit){$('git').textContent=s.git.commit;$('gitsum').textContent=`${s.git.commit} · ${s.git.date}`;$('git').title=s.git.subject||'';}
     const imu=s.imu;
-    $('imu').innerHTML=imu?`<span class="dot ${imu.state}"></span>${esc(imu.text)}`:'<span class=dot></span>Not running';
-    if(imu&&imu.parser)$('imu').title=imu.parser;
+    $('imusum').innerHTML=imu?`<span class="dot ${imu.state}"></span>${esc(imu.text)}`:'<span class=dot></span>IMU not running · starts with capture';
+    $('imu').textContent=imu?imu.text:'Not running';if(imu&&imu.parser)$('imu').title=imu.parser;
     $('imugaps').textContent=imu?`${imu.gaps_over_10ms}${imu.largest_gap_ms?` · longest ${imu.largest_gap_ms.toFixed(0)} ms`:''}${imu.clock_restarts?` · ${imu.clock_restarts} restart(s)`:''}`:'–';
     $('camframes').textContent=s.frames&&s.frames.camera?s.frames.camera.toLocaleString():'–';
     $('ring').textContent=s.ring||'–';
     $('trigger').textContent=s.trigger?'Trigger: '+s.trigger:'';
-    const idle=s.mode==='idle'&&!s.busy;
+    const kind=$('captureKind').value, idle=s.mode==='idle'&&!s.busy;
+    const stopping=s.mode==='hardware'&&/^stopping/i.test(s.message||'');
+    $('setsum').textContent=(kind==='triggered'?'Continuous':'Test clip')+' · '+($('captureMode').value==='120fps'?'120 FPS':'1080p 60 FPS');
     // Look elements up by id: a bare `stop` is the browser's window.stop(), not the button.
-    const kind=$('captureKind').value, stopping=s.mode==='hardware'&&/^stopping/i.test(s.message||'');
     $('captureMode').disabled=$('captureKind').disabled=!idle;$('captureSeconds').disabled=!idle||kind!=='clip';
     $('start').textContent=kind==='triggered'?'Start continuous capture':'Record test clip';
     $('start').disabled=!idle;$('demo').disabled=!idle;$('update').disabled=!idle;
@@ -151,14 +204,15 @@ async function tick(){
     const w=await (await fetch('/api/swings')).json();
     const key=JSON.stringify(w.map(x=>[x.id,x.status]));
     if(key!==last){last=key;
-      $('count').textContent=w.length?`${w.length} saved`:'';
-      $('swings').innerHTML=w.map(x=>{const h=`/swing/${encodeURIComponent(x.id)}`;
-        return `<tr><td><a href="${h}">${esc(x.created||x.id)}<br><span class="muted small">${esc(x.source||'')}</span></a></td>
-        <td class=num><a href="${h}" tabindex=-1>${deg(x.attack_angle_deg)}</a></td>
-        <td class=num><a href="${h}" tabindex=-1>${deg(x.vertical_bat_angle_deg)}</a></td>
-        <td class="num hide"><a href="${h}" tabindex=-1>${mph(x.bat_speed_mph)}</a></td>
-        <td class=hide><a href="${h}" tabindex=-1>${tag(x.status)}</a></td></tr>`}).join('')
-        ||'<tr><td colspan=5 class=empty>No swings yet. Start a capture, or press Simulate swing to test without hardware.</td></tr>';
+      $('count').textContent=w.length||'';
+      const l=$('last');
+      if(w.length){const x=w[0];l.hidden=false;l.href='/swing/'+encodeURIComponent(x.id);
+        l.innerHTML=`<span class=lt><span class=label>Last swing</span><span class=sub>${esc(x.created||x.id)}</span></span>${metrics(x)}${CHEV}`;}
+      else l.hidden=true;
+      $('swings').innerHTML=w.map(x=>`<a class=srow href="/swing/${encodeURIComponent(x.id)}">
+        <span class=lt><span class=label>${esc(x.created||x.id)}</span><span class=sub>${esc(x.source||'')} ${tag(x.status)}</span></span>
+        ${metrics(x)}${CHEV}</a>`).join('')
+        ||'<p class=empty>No swings yet. Start a capture, or press Simulate swing to test without hardware.</p>';
     }
   }catch(e){const el=$('state');el.dataset.s='offline';el.querySelector('span').textContent='Offline';
     $('msg').textContent='The app is not reachable. Check that run_app.py is running on the Jetson.'}
@@ -193,7 +247,7 @@ def swing_page(d: dict) -> str:
     readout = (
         cell("Attack angle", _deg(aoa), "°", "Blast target +6° to +14°",
              aoa is not None and 6 <= aoa <= 14)
-        + cell("Vertical bat angle", _deg(vba), "°", "Blast college −23° to −33°",
+        + cell("Vertical bat angle", _deg(vba), "°", "Blast −23° to −33°",
                vba is not None and -33 <= vba <= -23)
         + cell("Bat speed at impact" if contact else "Peak barrel speed",
                None if speed is None else f"{speed:.1f}", "mph",
@@ -224,7 +278,7 @@ def swing_page(d: dict) -> str:
   <pre class=replay-coordinates></pre>
   <p class=replay-status>Loading replay…</p>
 </section>
-<p class="note small">Drag to rotate, scroll to zoom. Coordinates in metres from the knob at swing start:
+<p class=hint>Drag to rotate, scroll to zoom. Coordinates in metres from the knob at swing start:
 X camera-right, Y forward, Z up. The bat is drawn only where a camera pose is within
 {html.escape(str(int(1000 * 0.25)))} ms; estimated motion is never used for speed.</p>
 <script src="/replay.js" defer></script>"""
@@ -269,20 +323,36 @@ X camera-right, Y forward, Z up. The bat is drawn only where a camera pose is wi
                    if window.get("interrupted_post_roll") else "")
     filelinks = "".join(f'<a href="/files/{sid}/{html.escape(n)}">{html.escape(n)}</a>' for n in files)
     status = html.escape(str(meta.get("status", "")))
-    return _head(f"Swing {sid} · AI Baseball Training") + f"""
+    verdict = ("Speed withheld" if not reliable else "Good tracking")
+    return _head(f"Swing {sid} · AI Baseball Training", "swing") + f"""
 <main class=wrap>
-<a class=crumb href="/">{ARROW}All swings</a>
-<h1>Swing {html.escape(meta.get('created', '') or d['id'])}</h1>
-<p class=meta>{html.escape(meta.get('source', ''))} · {status} · code {html.escape(str(meta.get('git', '')))}</p>
+<a class=crumb href="/#swings">{ARROW}Swings</a>
+<h1>{html.escape(meta.get('created', '') or d['id'])}</h1>
+<p class=meta>{html.escape(meta.get('source', ''))} · <span class="tag {'warn' if not reliable else 'ok'}">{verdict}</span></p>
 <dl class=readout>{readout}</dl>
+{f'<p class="callout warn">{html.escape(note)}</p>' if not reliable and note else ''}
 {replay}
-<div class=cols>
-  <section class=panel><h2>Tracking quality</h2><dl class=facts>{''.join(facts) or '<p class=muted>No diagnostics.</p>'}</dl>
-    <p class="note{warn}">{html.escape(note)}</p><p class=note>{html.escape(cam)}</p>{interrupted}</section>
-  <section class="panel report"><h2>Report image</h2>{img}</section>
+<div class=group>
+  <details class=row-group>
+    <summary><span class=label>Report image</span><span class=value>Speed, angles and bat path</span>{CHEV}</summary>
+    <div class="body report">{img}</div>
+  </details>
 </div>
-<section class=panel><h2>Files</h2><div class=files>{filelinks}</div>
-  <div class=actions><button class="btn danger" onclick="if(confirm('Delete this swing and its files?'))fetch('/api/delete/{sid}',{{method:'POST'}}).then(()=>location='/')">Delete swing</button></div></section>
+<details class=diag>
+  <summary><span class=show>Show diagnostics</span><span class=hide>Hide diagnostics</span></summary>
+  <div class=group>
+    <details class=row-group open>
+      <summary><span class=label>Tracking quality</span><span class=value>{html.escape(f"{100 * diag['camera_coverage']:.0f}% camera coverage" if "camera_coverage" in diag else "")}</span>{CHEV}</summary>
+      <div class=body><dl class=list>{''.join(facts) or '<p class=foot>No diagnostics.</p>'}</dl>
+        <p class="foot{warn}">{html.escape(note)}</p><p class=foot>{html.escape(cam)}</p>{interrupted}</div>
+    </details>
+    <details class=row-group>
+      <summary><span class=label>Files</span><span class=value>{len(files)} files · code {html.escape(str(meta.get('git', '')))}</span>{CHEV}</summary>
+      <div class=body><div class=files>{filelinks}</div></div>
+    </details>
+  </div>
+  <div class=group><button class="btn destructive" onclick="if(confirm('Delete this swing and its files?'))fetch('/api/delete/{sid}',{{method:'POST'}}).then(()=>location='/#swings')">Delete swing</button></div>
+</details>
 </main></body></html>"""
 
 
