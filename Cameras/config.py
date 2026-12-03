@@ -86,7 +86,7 @@ class MarkerConfig:
     layout: str = "bands"               # bands | stripe | colors  (see LAYOUTS above)
     color_id: str = "neon_pink"         # which hues entry the bands / stripe use
     n_bands: int = 3                    # "bands": how many pink bands are on the bat
-    # Optional: band centres from the knob (m), same values as dckft's bat.marker_s_m. When set,
+    # Optional: band centres from the knob (m), same values as aibaseball's bat.marker_s_m. When set,
     # the spacing pattern helps tell the bands apart; it is required for nothing.
     band_s_m: Optional[List[float]] = None
     label_gate_m: float = 0.25          # max jump (m) per frame for a band to keep its label

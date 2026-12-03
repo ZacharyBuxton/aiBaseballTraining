@@ -19,7 +19,7 @@ be any subset), and the spacing is then learned from such frames so later partia
 be identified too. Single-band frames are named by continuity only and never update history.
 
 Labels: "bands" layout -> pink_1 (nearest the knob) ... pink_N; "stripe" layout ->
-stripe_start (knob side), stripe_end. The fusion engine (dckft) uses the same names in
+stripe_start (knob side), stripe_end. The fusion engine (aibaseball) uses the same names in
 bat.marker_s_m.
 """
 

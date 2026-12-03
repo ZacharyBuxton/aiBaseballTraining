@@ -24,12 +24,12 @@ processing can't keep up with 120 fps, record first and process the recording:
 --record-only skips marker detection entirely (fastest, no dropped frames from processing) and
 writes <svo>.meta.json with the camera info, calibration and the ZED IMU gravity estimate. When
 that SVO is processed later, the gravity estimate is carried into the JSONL's .meta.json.
-`python -m dckft.run capture` runs this together with the IMU reader for you.
+`python -m aibaseball.run capture` runs this together with the IMU reader for you.
 
 Markers: by default every band is NEON PINK (markers.layout = "bands", n_bands = 3); the bands
 are named pink_1 (nearest the knob) .. pink_3 by their order along the bat (band_labeler.py).
 markers.layout = "stripe" tracks one long pink stripe (stripe_start / stripe_end);
-"colors" is the old one-color-per-marker scheme. Pass --bat-config dckft_config.json to share
+"colors" is the old one-color-per-marker scheme. Pass --bat-config aibaseball_config.json to share
 the measured band distances, which makes the labels more robust.
 
 Other examples:
@@ -70,7 +70,7 @@ def parse_args():
     p.add_argument("--svo-manifest", help="Process the timestamp window in a camera_manifest.json")
     p.add_argument("--record", help="Record the live session to this .svo2 path")
     p.add_argument("--record-dir", help="With --record-only: continuous SVO parts for IMU-triggered windows")
-    p.add_argument("--bat-config", help="dckft config JSON: reuse its bat.marker_s_m as band distances")
+    p.add_argument("--bat-config", help="aibaseball config JSON: reuse its bat.marker_s_m as band distances")
     p.add_argument("--record-only", action="store_true",
                    help="With --record: only record (no detection/publishing); fastest capture")
     p.add_argument("--codec", default=None, choices=sorted(ZedCamera.RECORD_CODECS) + ["auto"],

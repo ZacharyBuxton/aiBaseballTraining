@@ -2,7 +2,7 @@
 
 Tracks **neon pink tape** on the bat with a **StereoLabs ZED X (4 mm)** through a **ZED Link Duo** on a
 Jetson Orin / Orin Nano. It publishes each pink point's 3D position, by name, to the fusion engine
-(`../dckft`) at up to 120 fps.
+(`../aibaseball`) at up to 120 fps.
 
 Neon pink is the only default color (it tracked best under cage lighting). Since every band is
 the same color, bands are named by their **order along the bat** (`band_labeler.py`), not by color.
@@ -85,7 +85,7 @@ python Cameras/track_bat.py --config Cameras/cage.json
 
 # Record-then-process (recommended until live speed is proven on the Jetson)
 python Cameras/track_bat.py --record reports/swing01.svo2 --record-only   # no detection while recording
-# (python -m dckft.run capture does this together with the IMU and processes afterwards)
+# (python -m aibaseball.run capture does this together with the IMU and processes afterwards)
 python Cameras/track_bat.py --svo reports/swing01.svo2 --jsonl reports/swing01.jsonl
 
 # Cross-check the stereo path against the SDK's neural depth
@@ -150,7 +150,7 @@ This keeps the legacy shape (`../Data Processing/legacy/sample_data/frame_payloa
 A single pink spot is **not** enough: the camera has to see the bat's direction, which takes at least two points.
 
 **How bands get their names** (`band_labeler.py`). The points of a frame lie on the bat line, so their order is known. What is left to decide is which end is the knob, and which bands are hidden. These cues settle it, in order:
-- **Spacing:** the measured band distances. Pass them with `--bat-config dckft_config.json`, or set `markers.band_s_m`. Unequal spacing gives every pair of bands a unique gap.
+- **Spacing:** the measured band distances. Pass them with `--bat-config aibaseball_config.json`, or set `markers.band_s_m`. Unequal spacing gives every pair of bands a unique gap.
 - **Continuity:** each band's predicted position from the last frames.
 - **Gravity:** in the stance, the knob end is the lower end. This uses the ZED IMU's gravity estimate.
 
@@ -162,7 +162,7 @@ On 20 simulated swings with 15% of bands randomly hidden, 99.8–100% of the vis
 - **Tuning:** re-tune `markers.hues["neon_pink"]` (default hue 170, `hue_tol` 7) under the cage lighting and save it with `--save-config`.
 - **Roll:** collinear bands give the bat's axis but not roll about it. The wrist IMU supplies roll in the EKF.
 - **Band size:** keep bands wide enough to stay above `min_area_px` at the working distance.
-- **Legacy pose solver:** `Quaternion_Scheme_12_2.py` (legacy) expects the old 4-sphere colors. Use `dckft` instead.
+- **Legacy pose solver:** `Quaternion_Scheme_12_2.py` (legacy) expects the old 4-sphere colors. Use `aibaseball` instead.
 
 ## Known limitations / next steps
 
