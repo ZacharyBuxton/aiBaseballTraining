@@ -115,8 +115,8 @@
       segment(g, w, h, [a, ctr[1] - n * step, zf], [a, ctr[1] + n * step, zf], C.grid, 1, [], 1);
       segment(g, w, h, [ctr[0] - n * step, b, zf], [ctr[0] + n * step, b, zf], C.grid, 1, [], 1);
     }
-    // full path, faint: the outline the bat is about to trace
-    for (let i = 1; i < P.length; i++) if (!brk[i]) segment(g, w, h, P[i - 1].ss, P[i].ss, C.line, 2, [], 1);
+    // the whole path, as in the report image; the bat rides along it
+    for (let i = 1; i < P.length; i++) if (!brk[i]) segment(g, w, h, P[i - 1].ss, P[i].ss, C.pink, 2, [], .3);
     const k = idxAt(t);
     // trail up to the playhead: solid where camera-tracked, dashed and fading where IMU-filled
     for (let i = 1; i <= k; i++) {
@@ -131,14 +131,12 @@
       g.globalAlpha = 1; g.setLineDash([]); g.strokeStyle = C.fg; g.lineWidth = 2;
       g.beginPath(); g.arc(Q[0], Q[1], 9, 0, 2 * Math.PI); g.stroke();
     }
-    // motion ghosts, then the bat
+    // the bat, its sweet spot on the line (no motion ghosts)
     const visible = !(k + 1 < P.length && brk[k + 1] && t > P[k].t + 1.5 * dtMed);
     if (visible) {
-      for (let j = 4; j >= 1; j--) {
-        const gi = idxAt(t - j * 0.006);
-        if (gi < k && !brk.slice(gi + 1, k + 1).some(Boolean)) drawBat(g, w, h, P[gi], .07 * (5 - j), false);
-      }
       drawBat(g, w, h, P[k], P[k].est ? .55 + .45 * P[k].conf : 1, true);
+      const Q = project(P[k].ss, w, h);
+      g.globalAlpha = 1; g.fillStyle = C.pink; g.beginPath(); g.arc(Q[0], Q[1], 4.5, 0, 2 * Math.PI); g.fill();
     }
     g.globalAlpha = 1; g.setLineDash([]);
     // HUD
@@ -214,5 +212,5 @@
   canvas.addEventListener("wheel", e => { e.preventDefault(); zoom = Math.max(.5, Math.min(4, zoom * Math.exp(-e.deltaY * .0012))); render(); }, { passive: false });
   addEventListener("resize", render);
   if (document.fonts) document.fonts.ready.then(render);
-  if (reduce) { t = t1; render(); setPlay(false); } else { render(); setTimeout(() => setPlay(true), 400); }
+  if (reduce) { t = t1; render(); setPlay(false); } else { render(); setTimeout(() => setPlay(true), 150); }
 })();

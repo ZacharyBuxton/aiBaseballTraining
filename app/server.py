@@ -4,8 +4,8 @@ server.py -- a small web app for recording and reviewing swings (Python standard
     python3 run_app.py                 # then open http://<orin-ip>:8000 from any browser
 
 Pages: /  (record / simulate / update, swing list)   /swing/<id>  (render + angles + downloads)
-API:   GET /api/status  /api/swings          POST /api/start  /api/stop  /api/demo
-       POST /api/update  /api/delete/<id>    GET /files/<id>/<name>
+API:   GET /api/status  /api/swings  /api/export?ids=a,b   POST /api/start  /api/stop  /api/demo
+       POST /api/update  /api/delete/<id>  /api/delete_many     GET /files/<id>/<name>
 """
 
 from __future__ import annotations
@@ -108,26 +108,54 @@ INDEX = _head("AI Baseball Training", "capture") + """
     </details>
     <details class=row-group>
       <summary><span class=label>Software</span><span class=value id=gitsum></span>""" + CHEV + """</summary>
-      <div class=body><p class=foot>Pulls the latest code from GitHub and restarts the app. Stop capture first.</p>
-        <button class="btn tinted" id=update onclick="update()">Update from GitHub</button></div>
+      <div class=body><p class=foot>The Update button in the bottom-right corner pulls the latest code from GitHub
+        and restarts the app (stop capture first).</p></div>
     </details>
   </div>
   </details>
 </section>
 
 <section id=tab-swings class=tab role=tabpanel aria-label="Swings" hidden>
-  <div class=title-row><h1>Swings</h1>
+  <div class=title-row><h1>Swings</h1><span class=spacer></span>
+    <button class="btn plain sel" id=selToggle onclick="toggleSelect()">Select</button>
     <button class="btn tinted" id=demo onclick="post('/api/demo')"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M7 4.6c1.3 1.5 2 3.3 2 5.4s-.7 3.9-2 5.4M13 4.6c-1.3 1.5-2 3.3-2 5.4s.7 3.9 2 5.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="1.6 1.8"/></svg>Simulate swing</button></div>
   <div class="group swings" id=swings><p class=empty>Loading swings…</p></div>
 </section>
 </main>
+<button class=corner id=update onclick="update()" title="Pull the latest code from GitHub and restart">
+  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3.5v3.4h-3.4"/></svg>Update</button>
+<div class=selbar id=selbar hidden>
+  <span id=selcount>0 selected</span>
+  <button class="btn plain" onclick="selAll()">Select all</button>
+  <button class="btn tinted" id=exportSel onclick="exportSel()" disabled>Export</button>
+  <button class="btn danger" id=deleteSel onclick="deleteSel()" disabled>Delete</button>
+</div>
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const deg=v=>v==null?'–':(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(1)+'°';
 const mph=v=>v==null?'–':v.toFixed(1);
 const CHEV='""" + CHEV.replace("'", "\\'") + """';
-let last='', prevState='';
+let last='', prevState='', selecting=false;
+const picked=new Set();
+function toggleSelect(on){
+  selecting=on===undefined?!selecting:on; picked.clear();
+  document.body.classList.toggle('selecting',selecting);
+  $('selToggle').textContent=selecting?'Done':'Select'; $('selbar').hidden=!selecting; last=''; tick(); refreshSel();
+}
+function refreshSel(){
+  $('selcount').textContent=picked.size+' selected';
+  $('exportSel').disabled=$('deleteSel').disabled=!picked.size;
+  document.querySelectorAll('.srow').forEach(r=>r.classList.toggle('picked',picked.has(r.dataset.id)));
+}
+function rowClick(e,id){ if(!selecting)return; e.preventDefault(); picked.has(id)?picked.delete(id):picked.add(id); refreshSel(); }
+function selAll(){ document.querySelectorAll('.srow').forEach(r=>picked.add(r.dataset.id)); refreshSel(); }
+function exportSel(){ if(picked.size)location.href='/api/export?ids='+encodeURIComponent([...picked].join(',')); }
+async function deleteSel(){
+  if(!picked.size||!confirm(`Delete ${picked.size} swing${picked.size>1?'s':''} and their files? This cannot be undone.`))return;
+  await fetch('/api/delete_many',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:[...picked]})});
+  toggleSelect(false);
+}
 const BALL='<svg viewBox="0 0 22 22"><circle cx="11" cy="11" r="10" fill="#fff" stroke="#c9d1df"/><path d="M6.5 3.5c1.6 2 2.4 4.5 2.4 7.5s-.8 5.5-2.4 7.5M15.5 3.5c-1.6 2-2.4 4.5-2.4 7.5s.8 5.5 2.4 7.5" fill="none" stroke="#e0313a" stroke-width="1.3" stroke-dasharray="1.6 1.6"/></svg>';
 function throwBall(){
   const hero=document.querySelector('.hero');if(!hero||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
@@ -202,17 +230,18 @@ async function tick(){
     $('stop').disabled=s.mode!=='hardware'||stopping;$('stop').textContent=stopping?'Stopping…':'Stop';
     $('log').textContent=(s.log||[]).join('\\n');
     const w=await (await fetch('/api/swings')).json();
-    const key=JSON.stringify(w.map(x=>[x.id,x.status]));
+    const key=JSON.stringify(w.map(x=>[x.id,x.status]))+selecting;
     if(key!==last){last=key;
       $('count').textContent=w.length||'';
       const l=$('last');
       if(w.length){const x=w[0];l.hidden=false;l.href='/swing/'+encodeURIComponent(x.id);
         l.innerHTML=`<span class=lt><span class=label>Last swing</span><span class=sub>${esc(x.created||x.id)}</span></span>${metrics(x)}${CHEV}`;}
       else l.hidden=true;
-      $('swings').innerHTML=w.map(x=>`<a class=srow href="/swing/${encodeURIComponent(x.id)}">
+      $('swings').innerHTML=w.map(x=>`<a class=srow data-id="${esc(x.id)}" href="/swing/${encodeURIComponent(x.id)}" onclick="rowClick(event,this.dataset.id)"><span class=check aria-hidden=true></span>
         <span class=lt><span class=label>${esc(x.created||x.id)}</span><span class=sub>${esc(x.source||'')} ${tag(x.status)}</span></span>
         ${metrics(x)}${CHEV}</a>`).join('')
         ||'<p class=empty>No swings yet. Start a capture, or press Simulate swing to test without hardware.</p>';
+      refreshSel();
     }
   }catch(e){const el=$('state');el.dataset.s='offline';el.querySelector('span').textContent='Offline';
     $('msg').textContent='The app is not reachable. Check that run_app.py is running on the Jetson.'}
@@ -267,13 +296,13 @@ def swing_page(d: dict) -> str:
     <button class="btn primary play" aria-label="Play"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4.5v11l9-5.5z" fill="currentColor"/></svg><span>Play</span></button>
     <span class=time aria-live=off>0.000 s</span>
     <input type=range min=0 max=1000 value=0 step=1 aria-label="Replay time">
-    <select class=rate aria-label="Playback speed"><option value="0.1">1/10 speed</option><option value="0.25" selected>1/4 speed</option>
+    <select class=rate aria-label="Playback speed"><option value="0.1">1/10 speed</option><option value="0.25">1/4 speed</option><option value="0.5" selected>1/2 speed</option>
       <option value="1">Real time</option></select>
     <select class=replay-view aria-label="Camera view"><option value="iso">3D</option><option value="xy">XY (top)</option>
       <option value="xz">XZ (front)</option><option value="yz">YZ (side)</option></select>
   </div>
   <div class=legend><span><i></i>Camera-tracked path</span><span><i class=est></i>IMU/model estimate between camera frames</span>
-    <span><i class=ghost></i>Full swing path</span></div>
+    <span><i class=ghost></i>Full swing path (faint)</span></div>
   <canvas class=speedplot aria-label="Camera-supported barrel speed over time"></canvas>
   <pre class=replay-coordinates></pre>
   <p class=replay-status>Loading replay…</p>
@@ -379,6 +408,30 @@ def make_handler(backend: Backend, restart):
         def _json(self, obj, code=200):
             self._send(code, json.dumps(obj))
 
+        def _export(self):
+            """Zip of the selected swings' results (raw SVO video left out: it can be gigabytes)."""
+            import io
+            import zipfile
+            from urllib.parse import parse_qs, urlparse
+            ids = [os.path.basename(i) for i in parse_qs(urlparse(self.path).query).get('ids', [''])[0].split(',') if i]
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
+                for sid in ids[:500]:
+                    d = os.path.join(SWINGS, sid)
+                    if not sid or not os.path.isdir(d):
+                        continue
+                    for name in sorted(os.listdir(d)):
+                        path = os.path.join(d, name)
+                        if os.path.isfile(path) and not name.endswith(('.svo', '.svo2')):
+                            z.write(path, f"{sid}/{name}")
+            data = buf.getvalue()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Disposition", 'attachment; filename="swings_%s.zip"' % time.strftime("%Y%m%d_%H%M"))
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
         def do_GET(self):
             p = unquote(self.path.split("?")[0])
             if p == "/":
@@ -406,6 +459,8 @@ def make_handler(backend: Backend, restart):
                 if d is None:
                     return self._send(404, "Not found", "text/plain")
                 return self._send(200, swing_page(d), "text/html; charset=utf-8")
+            if p == "/api/export":
+                return self._export()
             if p.startswith("/files/"):
                 parts = p.split("/")
                 if len(parts) == 4:
@@ -448,6 +503,19 @@ def make_handler(backend: Backend, restart):
                 self._json({"ok": True, "output": out + "\n\nRestarting the app..."})
                 threading.Thread(target=restart, daemon=True).start()
                 return
+            if p == "/api/delete_many":
+                try:
+                    size = int(self.headers.get('Content-Length', 0))
+                    if not 0 <= size <= 65536:
+                        raise ValueError
+                    ids = json.loads(self.rfile.read(size) or b'{}').get('ids', [])
+                    if not isinstance(ids, list):
+                        raise ValueError
+                except (ValueError, TypeError, AttributeError):
+                    return self._json({'ok': False, 'message': 'Bad request'}, 400)
+                n = sum(bool(backend.delete_swing(str(i))) for i in ids[:500])
+                backend.say(f"Deleted {n} swing(s).")
+                return self._json({'ok': True, 'deleted': n})
             if p.startswith("/api/delete/"):
                 return self._json({"ok": backend.delete_swing(p.rsplit("/", 1)[1])})
             return self._send(404, "Not found", "text/plain")
