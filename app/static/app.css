@@ -330,3 +330,11 @@ body.selecting .corner{display:none}
   body.selecting .srow{grid-template-columns:22px 1fr auto auto 16px}
   .selbar{left:12px;right:12px;transform:none;justify-content:space-between}
 }
+
+/* ---------- View swing (tracked camera video) */
+.video video{display:block;width:100%;border-radius:var(--r-lg);background:#000;aspect-ratio:16/10}
+.vrate{display:inline-flex;gap:2px;padding:2px;background:var(--fill);border-radius:10px;width:max-content}
+.vrate button{font:600 13px/1 var(--font);border:0;background:none;color:var(--ink-2);padding:8px 12px;border-radius:8px;cursor:pointer;
+  transition:background-color .15s,color .15s,transform .12s var(--out)}
+.vrate button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(11,22,48,.14)}
+.vrate button:active{transform:scale(.96)}
