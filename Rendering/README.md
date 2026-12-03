@@ -1,10 +1,10 @@
 # Rendering (UI / Coaching Output Subsystem)
 
-> **Code: [`dckft/render.py`](../dckft/render.py)** (3D replay window) and
-> [`dckft/coaching.py`](../dckft/coaching.py) (rule-based notes; OpenRouter LLM hook for later).
+> **Code: [`aibaseball/render.py`](../aibaseball/render.py)** (3D replay window) and
+> [`aibaseball/coaching.py`](../aibaseball/coaching.py) (rule-based notes; OpenRouter LLM hook for later).
 > - The 3D replay window includes a sweet-spot path coloured by speed, the contact bat, the swing
 >   plane, a metrics panel, and play/slider controls.
-> - It opens automatically from `python -m dckft.run live|process|simulate`.
+> - It opens automatically from `python -m aibaseball.run live|process|simulate`.
 
 No legacy code exists for this subsystem — the previous team never reached the rendering stage
 (see `../docs/previous_group_final_report.md`), and it isn't part of the three folders of code
