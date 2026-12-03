@@ -215,3 +215,10 @@ def test_camera_quaternion_survives_a_reversed_frame():
     assert np.linalg.norm(co.omega, axis=1).max() < 22  # no rate spike (true rate 20 rad/s)
     assert np.all(np.sum(co.axis * true, 1) > .999)
     assert np.all(np.sum(co.q[1:] * co.q[:-1], 1) > 0)  # sign-continuous quaternions
+
+
+def test_hemisphere_continuity_across_nan_gap():
+    from aibaseball import quat as Q
+    q = np.array([[1, 0, 0, 0], [np.nan] * 4, [-0.99, -0.1, 0, 0]], float)
+    out = Q.hemisphere_continuous(q)
+    assert out[2, 0] > 0 and np.isnan(out[1]).all()
