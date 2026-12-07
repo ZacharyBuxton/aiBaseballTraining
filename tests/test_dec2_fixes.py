@@ -83,10 +83,10 @@ def test_speed_withheld_with_reason_when_fusion_checks_fail():
     assert ok.speed_reliable and ok.bat_speed_mph == 70.0
 
 
-def test_capture_window_is_one_and_a_half_seconds_each_side():
+def test_capture_window_is_1_5_s_before_and_0_75_s_after():
     sw = FusionConfig().swing
-    assert (sw.capture_pre_s, sw.capture_post_s) == (1.5, 1.5)
-    assert (sw.ring_pre_frames, sw.ring_post_frames) == (600, 600)
+    assert (sw.capture_pre_s, sw.capture_post_s) == (1.5, 0.75)
+    assert (sw.ring_pre_frames, sw.ring_post_frames) == (600, 300)
 
 
 def test_imu_health_reports_missing_slow_and_ok(tmp_path):

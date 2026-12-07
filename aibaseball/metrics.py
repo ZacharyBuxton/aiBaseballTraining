@@ -70,6 +70,9 @@ class SwingMetrics:
     angles_reliable: bool = True
     attack_angle_cam_deg: float = float("nan")
     vertical_bat_angle_cam_deg: float = float("nan")
+    # Same sample as bat_speed_mph (sweet spot at contact), but never withheld by the speed
+    # checks: the app's Swings tab shows it for every swing. bat_speed_mph stays the checked value.
+    bat_speed_ungated_mph: float = float("nan")
 
     def to_dict(self) -> dict:
         return {k: ((round(v, 4) if np.isfinite(v) else None) if isinstance(v, float) else v)
@@ -158,5 +161,6 @@ def compute_metrics(traj: Trajectory, omega_world: np.ndarray, swing: Swing, bat
         speed_note=note,
         speed_valid_fraction=fraction,
         angles_reliable=angles_ok,
+        bat_speed_ungated_mph=float(ss_speed[k_c_pre] * MPS_TO_MPH),
     )
 

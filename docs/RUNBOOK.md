@@ -12,8 +12,8 @@ Open `http://<orin-ip>:8000` in any browser on the same network (`hostname -I` p
 `http://localhost:8000` on the Orin. The page has four buttons:
 
 - **Start continuous capture** (default): choose the camera mode, then wait for **ARMED**.
-  When the IMU crosses the configured threshold, the app saves three seconds before and
-  three seconds after that edge. The camera and IMU continue between swings. Closed SVO
+  When the IMU crosses the configured threshold, the app saves 1.5 seconds before and
+  0.75 seconds after that edge. The camera and IMU continue between swings. Closed SVO
   parts for each completed window are detected and rendered in a background queue.
   **Stop** ends the session and drains the queue. Manual test clips remain available.
 - The interactive replay uses camera-supported poses in pink and IMU/model gap estimates
@@ -26,10 +26,10 @@ Open `http://<orin-ip>:8000` in any browser on the same network (`hostname -I` p
 Swings are stored in `app_data/swings/<id>/`, which git ignores. The app uses `run_schema_config.json`, the measured
 bat geometry written by `run_schema.py`, when that file exists.
 
-### Web trigger: three seconds before and after the threshold
+### Web trigger: 1.5 s before and 0.75 s after the threshold
 
 The web app uses `aibaseball/time_ring.py`: `swing.capture_pre_s = 1.5` and
-`swing.capture_post_s = 1.5`, with the existing `swing.trigger_source` and threshold.
+`swing.capture_post_s = 0.75`, with the existing `swing.trigger_source` and threshold.
 Time is measured from sample timestamps, so 250/380/400 Hz do not change the saved duration.
 Ordinary packet gaps are counted without clearing the pre-roll or inventing samples.
 A device clock restart clears the history; a new quiet sample and pre-roll are required.
@@ -40,7 +40,7 @@ See [WEB_CAPTURE.md](WEB_CAPTURE.md) for raw-file layouts and timestamp audits.
 ### Strict sample-count ring (separate streaming CLI and synthetic demo)
 
 `aibaseball/ring.py` keeps the last 600 IMU frames (1.5 s at 400 Hz). When |ω| rises above 10 rad/s, it saves those 600
-frames plus the next 600, so each swing is a 3 s window. These rules match the example:
+frames plus the next 300 (0.75 s), so each swing is a 2.25 s window. These rules match the example:
 
 - the pre-roll must be full before a trigger
 - the gyro must drop below the threshold once before the next trigger (no re-trigger while held high)

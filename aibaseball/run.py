@@ -273,8 +273,8 @@ def cmd_live(a, cfg: FusionConfig) -> int:
     """
     Always-on consumer: camera payloads (track_bat.py, live pink detection) and IMU samples
     (aibaseball.imu.reader) stream in continuously. The IMU samples go through the advisor's ring
-    buffer (aibaseball.ring): a rising edge of |omega| > 10 rad/s with a full 3 s pre-roll starts a
-    window; 1.5 s later the window (3 s of IMU) plus the camera frames over the same span are
+    buffer (aibaseball.ring): a rising edge of |omega| > 10 rad/s with a full 1.5 s pre-roll starts a
+    window; 0.75 s later the window (2.25 s of IMU) plus the camera frames over the same span are
     fused and rendered. The streams never stop between swings.
     """
     import zmq

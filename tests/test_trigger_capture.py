@@ -201,7 +201,7 @@ def test_trigger_window_queues_only_closed_overlapping_parts_and_keeps_capture_a
             capture.persist_window(w)
     folder, details = capture.pending[0]
     assert details['start_ns'] == pytest.approx(102.5e9, abs=1000)
-    assert details['end_ns'] == pytest.approx(105.5e9, abs=1000)
+    assert details['end_ns'] == pytest.approx(104.75e9, abs=1000)
     parts = [{'path': 'before.svo2', 'first_ns': 90e9, 'last_ns': 100e9},
              {'path': 'a.svo2', 'first_ns': 100e9, 'last_ns': 104e9},
              {'path': 'b.svo2', 'first_ns': 104.01e9, 'last_ns': 107.1e9}]
@@ -272,7 +272,7 @@ def test_web_default_is_continuous_and_render_has_xyz_controls():
     assert 'Z up' in page and 'speedplot' in page
 
 
-def test_triggered_recording_produces_camera_led_replay_and_keeps_three_second_bounds(tmp_path, monkeypatch):
+def test_triggered_recording_produces_camera_led_replay_and_keeps_window_bounds(tmp_path, monkeypatch):
     import shutil
     import app.backend as be
     from aibaseball.simulate import SimParams, simulate, write_session
@@ -306,7 +306,7 @@ def test_triggered_recording_produces_camera_led_replay_and_keeps_three_second_b
     saved = tmp_path/'swings'/sid
     meta = json.loads((saved/'meta.json').read_text())
     assert meta['source'] == 'hardware (IMU trigger)'
-    assert meta['capture_window']['end_ns']-meta['capture_window']['start_ns'] == 3000000000
+    assert meta['capture_window']['end_ns']-meta['capture_window']['start_ns'] == 2250000000
     replay = json.loads((saved/'replay.json').read_text())
     assert 'camera_supported' in {f['source'] for f in replay['frames']}
     assert all(0 <= f['confidence'] <= 1 for f in replay['frames'])

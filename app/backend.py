@@ -126,15 +126,19 @@ class Backend:
                     meta = json.load(f)
             except (OSError, ValueError):
                 continue
-            m = {}
+            m, sj = {}, {}
             try:
                 with open(os.path.join(d, "swing.json")) as f:
-                    m = json.load(f).get("metrics", {})
+                    sj = json.load(f)
+                m = sj.get("metrics", {})
             except (OSError, ValueError):
                 pass
-            out.append({"id": sid, **meta, "attack_angle_deg": m.get("attack_angle_deg"),
+            out.append({"id": sid, **meta, "tracking_good": self._tracking_good(sj),
+                        "attack_angle_deg": m.get("attack_angle_deg"),
                         "vertical_bat_angle_deg": m.get("vertical_bat_angle_deg"),
-                        "bat_speed_mph": m.get("bat_speed_mph")})
+                        "bat_speed_mph": m.get("bat_speed_mph"),
+                        # older swing.json files predate the ungated value
+                        "bat_speed_ungated_mph": m.get("bat_speed_ungated_mph", m.get("bat_speed_mph"))})
         return out
 
     def swing_detail(self, sid: str) -> Optional[dict]:
@@ -148,7 +152,13 @@ class Backend:
                     detail[name.split(".")[0]] = json.load(f)
             except (OSError, ValueError):
                 pass
+        detail["tracking_good"] = self._tracking_good(detail.get("swing", {}))
         return detail
+
+    def _tracking_good(self, swing_json: dict) -> Optional[bool]:
+        """Good tracking = camera coverage in the swing >= swing.good_tracking_coverage (None if unknown)."""
+        cov = (swing_json.get("diagnostics") or {}).get("camera_coverage")
+        return None if cov is None else cov >= self.cfg.swing.good_tracking_coverage
 
     def delete_swing(self, sid: str) -> bool:
         d = os.path.join(SWINGS, os.path.basename(sid))
@@ -468,7 +478,8 @@ class Backend:
             res.save(d, self.cfg.bat)
             self.cfg.render.show = False
             render_swing(res, self.cfg.bat, self.cfg.render, d, title=f'Swing {sid}')
-            meta['status'] = 'ok' if res.metrics.speed_reliable else 'saved; review tracking quality'
+            meta['status'] = ('ok' if res.camera_coverage >= self.cfg.swing.good_tracking_coverage
+                              else 'saved; review tracking quality')
             meta['camera_quality'] = quality
             self._write_meta(d, meta)
             self.say(f'Swing {sid} saved. Camera coverage during swing: {res.camera_coverage:.0%}. '

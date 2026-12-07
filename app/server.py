@@ -78,7 +78,7 @@ INDEX = _head("AI Baseball Training", "capture") + """
       <div class=body>
         <label class=field>Capture
           <select id=captureKind onchange="tick()">
-            <option value="triggered">Continuous: IMU trigger, 1.5 s before + 1.5 s after</option>
+            <option value="triggered">Continuous: IMU trigger, 1.5 s before + 0.75 s after</option>
             <option value="clip">Manual test clip</option></select></label>
         <label class=field>Camera
           <select id=captureMode onchange="tick()">
@@ -194,14 +194,15 @@ function stateOf(s){
   if(r.startsWith('armed'))return['armed','Armed. Swing.'];
   return['live','Warming up'];
 }
-function tag(st){
-  st=st||'';const c=st==='ok'?'ok':/fail|error/i.test(st)?'bad':st?'warn':'';
+function tag(st,good){
+  st=st||'';if(good!=null&&(st==='ok'||st.startsWith('saved')))st=good?'ok':'saved';  // camera coverage rule
+  const c=st==='ok'?'ok':/fail|error/i.test(st)?'bad':st?'warn':'';
   const t=st==='ok'?'Good tracking':st.startsWith('saved')?'Review tracking':st;return `<span class="tag ${c}">${esc(t)}</span>`;
 }
-function metrics(x){
+function metrics(x,speed=x.bat_speed_mph){
   return `<span class=m><b>${deg(x.attack_angle_deg)}</b><small>Attack</small></span>
     <span class=m><b>${deg(x.vertical_bat_angle_deg)}</b><small>Bat angle</small></span>
-    <span class=m><b>${mph(x.bat_speed_mph)}</b><small>mph</small></span>`;
+    <span class=m><b>${mph(speed)}</b><small>mph</small></span>`;
 }
 async function tick(){
   try{
@@ -238,8 +239,8 @@ async function tick(){
         l.innerHTML=`<span class=lt><span class=label>Last swing</span><span class=sub>${esc(x.created||x.id)}</span></span>${metrics(x)}${CHEV}`;}
       else l.hidden=true;
       $('swings').innerHTML=w.map(x=>`<a class=srow data-id="${esc(x.id)}" href="/swing/${encodeURIComponent(x.id)}" onclick="rowClick(event,this.dataset.id)"><span class=check aria-hidden=true></span>
-        <span class=lt><span class=label>${esc(x.created||x.id)}</span><span class=sub>${esc(x.source||'')} ${tag(x.status)}</span></span>
-        ${metrics(x)}${CHEV}</a>`).join('')
+        <span class=lt><span class=label>${esc(x.created||x.id)}</span><span class=sub>${esc(x.source||'')} ${tag(x.status,x.tracking_good)}</span></span>
+        ${metrics(x,x.bat_speed_ungated_mph)}${CHEV}</a>`).join('')
         ||'<p class=empty>No swings yet. Start a capture, or press Simulate swing to test without hardware.</p>';
       refreshSel();
     }
@@ -352,7 +353,9 @@ X camera-right, Y forward, Z up. The bat is drawn only where a camera pose is wi
                    if window.get("interrupted_post_roll") else "")
     filelinks = "".join(f'<a href="/files/{sid}/{html.escape(n)}">{html.escape(n)}</a>' for n in files)
     status = html.escape(str(meta.get("status", "")))
-    verdict = ("Speed withheld" if not reliable else "Good tracking")
+    good = d.get("tracking_good")             # camera coverage rule; None for swings without coverage
+    verdict = (("Good tracking" if good else "Review tracking") if good is not None
+               else "Speed withheld" if not reliable else "Good tracking")
     vid = next((n for n in ("swing_video.mp4", "swing_video.webm") if n in files), None)
     view_swing = (f"""<details class=row-group open>
     <summary><span class=label>View swing</span><span class=value>Camera video with tracking</span>{CHEV}</summary>
@@ -369,7 +372,7 @@ X camera-right, Y forward, Z up. The bat is drawn only where a camera pose is wi
 <main class=wrap>
 <a class=crumb href="/#swings">{ARROW}Swings</a>
 <h1>{html.escape(meta.get('created', '') or d['id'])}</h1>
-<p class=meta>{html.escape(meta.get('source', ''))} · <span class="tag {'warn' if not reliable else 'ok'}">{verdict}</span></p>
+<p class=meta>{html.escape(meta.get('source', ''))} · <span class="tag {'ok' if verdict == 'Good tracking' else 'warn'}">{verdict}</span></p>
 <dl class=readout>{readout}</dl>
 {f'<p class="callout warn">{html.escape(note)}</p>' if not reliable and note else ''}
 {replay}
