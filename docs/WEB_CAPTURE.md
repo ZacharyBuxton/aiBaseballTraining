@@ -18,22 +18,22 @@ requirements wholesale on Python 3.8. The new Python source uses Python 3.8 synt
 ## Continuous IMU-triggered capture (default)
 
 1. Open `http://localhost:8000`. Select 960×600/120 FPS or 1920×1080/60 FPS, and leave
-   capture set to **Continuous: IMU trigger, 1.5 s before + 1.5 s after**.
+   capture set to **Continuous: IMU trigger, 1.5 s before + 0.75 s after**.
 2. Click **Start continuous capture**. The camera records SVO parts and the receiver logs
    actual IMU samples. Wait for **ARMED**, after the camera is open and three seconds of
    elapsed IMU pre-roll (1.5 s) are available. The Sensors panel shows whether the IMU is
    actually sending (rate, last-sample age, gaps over 10 ms, clock restarts, parser stats). A connected receiver alone does not prove data is arriving.
 3. Swing once and hold the finish. A rising edge above the configured IMU threshold
-   (default gyro magnitude > 10 rad/s) defines time zero for the three-second saved window.
-4. After 1.5 seconds, the window is queued for processing. The live camera and receiver
+   (default gyro magnitude > 10 rad/s) defines time zero for the 2.25-second saved window.
+4. After 0.75 seconds, the window is queued for processing. The live camera and receiver
    keep running. The signal must return below threshold before a subsequent rising edge.
    Swing again after the post-roll completes and the status returns to **armed**.
 5. Each completed window appears in the swing list after offline detection and fusion.
    A failed window is preserved and does not stop processing later triggers.
 6. **Stop** ends continuous capture and drains the analysis queue. Stopping during a
-   post-roll preserves a partial window labelled `interrupted_post_roll`; it is not a full three seconds.
+   post-roll preserves a partial window labelled `interrupted_post_roll`; it is not a full 2.25 seconds.
 
-The web ring uses `swing.capture_pre_s` / `capture_post_s` (both default 1.5), not an assumed
+The web ring uses `swing.capture_pre_s` / `capture_post_s` (default 1.5 and 0.75), not an assumed
 600 samples at 400 Hz. Ordinary positive timestamp gaps are counted without resetting;
 missing IMU samples remain missing. Device-clock restarts clear the history and require
 new pre-roll. A silent radio cannot trigger; if it stops after a trigger, a wall-clock
@@ -101,7 +101,7 @@ Each `swing_001/`, `swing_002/`, etc. contains:
 - `camera_manifest.json` and immutable SVO parts: offline decoding filters to the requested
   bounds, sorts across file boundaries and does not synthesize missing images. The raw
   SVO parts may contain extra context outside the window; the manifest defines the saved
-  three-second selection. Hard links avoid duplicating shared video on the Jetson filesystem.
+  2.25-second selection. Hard links avoid duplicating shared video on the Jetson filesystem.
 - `camera_session.jsonl`, `camera_frames.csv` and `detection.log` after processing.
 
 Manual test clips retain `camera.svo2` directly in their session folder.
@@ -111,7 +111,7 @@ Manual test clips retain `camera.svo2` directly in their session folder.
 marker exports and `swing.png`. `replay.json`, `replay.csv`, browser playback and the
 PNG use the same camera-led poses. Triggered swings also keep `window.json`,
 `camera_manifest.json` and their SVO parts in the swing folder. The replay ends at detected
-swing end, even though the raw saved interval includes 1.5 s of post-trigger data.
+swing end, even though the raw saved interval includes 0.75 s of post-trigger data.
 
 The page separates whole-clip detection counts from active-swing coverage and the
 fraction of active replay samples estimated. These are availability measures, not

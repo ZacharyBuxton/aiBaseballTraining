@@ -92,7 +92,7 @@ any swing to see its render with attack angle and vertical bat angle. **Simulate
 **Update from GitHub** pulls the latest code. Choose 960×600/120 FPS or 1920×1080/60 FPS
 and **Start continuous capture**. Wait for **ARMED**, then swing and hold the finish.
 The configured IMU threshold (default |ω| > 10 rad/s) saves a window **1.5 seconds before
-+ 1.5 seconds after the rising edge**. Capture continues between swings. Completed
++ 0.75 seconds after the rising edge**. Capture continues between swings. Completed
 windows are detected and rendered offline in a queue; **Stop** ends the recording session.
 The time-based web buffer tolerates missing packets while reporting their gaps; it does
 not manufacture missing IMU samples. A manual 5/10-second test clip remains available.

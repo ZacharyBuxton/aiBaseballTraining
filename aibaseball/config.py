@@ -101,11 +101,11 @@ class SwingConfig:
     # Ring buffer (advisor example): frames kept before the trigger frame / from it onward,
     # and the largest device-time step allowed inside one window (bigger = missing frames).
     ring_pre_frames: int = 600          # 1.5 s at 400 Hz
-    ring_post_frames: int = 600         # 1.5 s at 400 Hz
+    ring_post_frames: int = 300         # 0.75 s at 400 Hz
     ring_max_dt_us: float = 3750.0
     # Web continuous capture uses elapsed time, independent of packet/sample count.
     capture_pre_s: float = 1.5
-    capture_post_s: float = 1.5
+    capture_post_s: float = 0.75
     end_rads: float = 4.0
     min_gap_s: float = 1.5
     pre_roll_s: float = 1.0             # data kept before onset (stance -> calibration)
@@ -124,6 +124,8 @@ class SwingConfig:
     min_sync_corr: float = 0.5         # camera/IMU motion match after time alignment
     max_calib_rms_deg: float = 15.0    # IMU vs camera bat axis RMS; a wrist IMU hinges ~10 deg vs the bat
     max_marker_residual_mm: float = 30.0   # fused bands vs camera bands (median over bands)
+    # App label: camera coverage in the swing at or above this = "Good tracking", below = "Review tracking"
+    good_tracking_coverage: float = 0.40
 
 
 @dataclass
