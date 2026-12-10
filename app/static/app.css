@@ -307,6 +307,9 @@ details.png .report{margin-top:10px}
 .corner:disabled{opacity:.3;cursor:not-allowed}
 .corner svg{width:14px;height:14px;transition:transform .3s var(--out)}
 .corner:hover svg{transform:rotate(180deg)}
+.corner.left{left:16px;right:auto}
+.corner.left:hover svg{transform:none}
+a.corner:hover{text-decoration:none}
 
 /* ---------- Select mode on the Swings tab */
 .spacer{flex:1}
