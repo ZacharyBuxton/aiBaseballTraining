@@ -260,7 +260,6 @@ def _deg(v):
 
 IMU_PAGE = _head("Demonstrate IMU · AI Baseball Training") + """
 <style>
-.imu-sub{color:var(--ink-2);margin:-8px 0 20px;font-size:15px}
 .imu-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:18px 0 4px}
 .imu-stats div{background:var(--fill);border-radius:12px;padding:10px 8px}
 .imu-stats b{display:block;font:700 22px/1.1 var(--font);color:var(--navy);letter-spacing:-.02em}
@@ -280,7 +279,6 @@ IMU_PAGE = _head("Demonstrate IMU · AI Baseball Training") + """
 <main class=wrap>
 <a class=crumb href="/">""" + ARROW + """Back</a>
 <h1>Demonstrate IMU</h1>
-<p class=imu-sub>Record the wrist sensor, then compare the raw gyro signal with the Kalman-filtered one. Nothing is saved.</p>
 <section class="card hero">
   <div class=state id=state data-s=idle><i></i><span id=stateTxt>Ready</span></div>
   <div class=imu-stats><div><b id=el>0.0 s</b><span>Recorded</span></div><div><b id=ns>0</b><span>Samples</span></div><div><b id=hz>–</b><span>Rate</span></div></div>
